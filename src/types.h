@@ -8,3 +8,38 @@ enum { PAWN, KNIGHT, BISHOP, ROOK, QUEEN, KING, WHITE, BLACK };
 enum CastlingRights { WK_CASTLE = 1, WQ_CASTLE = 2, BK_CASTLE = 4, BQ_CASTLE = 8 };
 
 enum Direction { NORTH, SOUTH, EAST, WEST, NORTHEAST, NORTHWEST, SOUTHEAST, SOUTHWEST };
+
+enum MoveFlag{ QUIET, CAPTURE, DOUBLE_PUSH, EN_PASSANT, CASTLE, PROMOTION};
+
+enum GenType { ALL_MOVES, CAPTURES_ONLY };
+
+struct Move {
+    int from;
+    int to;
+    int flag = QUIET;
+    int promotion = 0;
+};
+
+
+struct MoveList {
+    Move moves[256];
+    int count = 0;
+
+    void addMove(Move move){moves[count++] = move;}
+
+    Move popMove(){return moves[count--];}
+
+    int getCount(){return count;}
+
+    Move& operator[](int i){return moves[i];}
+
+    const Move& operator[](int i) const {return moves[i];}
+
+    Move* begin() {return moves;}
+
+    Move* end() {return moves + count;}
+
+    const Move* begin() const {return moves;}
+
+    const Move* end() const {return moves + count;}
+};

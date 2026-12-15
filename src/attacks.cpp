@@ -4,15 +4,36 @@
 
 namespace attacks {
     namespace {
+        enum {NORTH, SOUTH, EAST, WEST, NORTHEAST, NORTHWEST, SOUTHEAST, SOUTHWEST};
+
         const int knightMoves[8][2] = { {1, 2}, {-1, 2}, {1, -2}, { -1, -2}, {2, 1}, {-2, 1}, {2, -1}, {-2, -1} };
         const int kingMoves[8][2] = { {1, 1}, {-1, 1}, {1, -1}, { -1, -1}, {1, 0}, {0, 1}, {-1, 0}, {0, -1} };
         const int pawnMovesUp[2][2] = { {1, 1}, {-1, 1} };
-        const int pawnMovesDown[2][2] = { {1, -1}, {-1, -1} }; 
+        const int pawnMovesDown[2][2] = { {1, -1}, {-1, -1} };
+        const int rayMoves[8][2] = { {1, 0}, {-1, 0}, {0, 1}, { 0, -1}, {1, 1}, {1, -1}, {-1, 1}, {-1, -1} };
+
 
         Bitboard knightTable[64];
         Bitboard kingTable[64];
         Bitboard pawnTable[2][64];
         Bitboard rays[8][64];
+
+        void makeRayTable(){
+            for(int i = 0; i < 64; ++i){
+                for(int j = 0; j < 8; j++){
+                    Coords coords = intToCoords(i);
+                    coords.rank += rayMoves[j][0];
+                    coords.file += rayMoves[j][1];
+                    
+                    while(validCoords(coords)){
+                        int pos = coordsToInt(coords);
+                        setBit(rays[j][i], pos);
+                        coords.rank += rayMoves[j][0];
+                        coords.file += rayMoves[j][1];
+                    }
+                }
+            }
+        }
 
         void makeKnightTable(){
             
@@ -68,6 +89,17 @@ namespace attacks {
 
             }
         }
+        int isPositive(int dir){
+            return dir == NORTH || dir == NORTHEAST || dir == NORTHWEST || dir == WEST;
+        }
+        Bitboard rayAttacks(Bitboard occupied, int pos, int dir){
+                Bitboard attack = rays[dir][pos];
+                Bitboard blockers = attack & occupied;
+                int sign = isPositive(dir);
+                int next = sign ? getMSB(blockers | 1) : getLSB(blockers | 1ULL<<63);
+                attack ^= rays[dir][next];
+                return attack;
+            }
 
     }
 
@@ -75,17 +107,39 @@ namespace attacks {
         makeKnightTable();
         makeKingTable();
         makePawnTable();
+        makeRayTable();
 
-
-        for(int i = 0; i < 64; ++i){
-            Coords coords = intToCoords(i);
-            std::cout << "rank: " << coords.rank + 1 << " file: " << char('A' + coords.file) << '\n';
-            printBB(pawnTable[1][i]);
-        }
+        // for(int i = 0; i < 64; ++i){
+        //     Coords coords = intToCoords(i);
+        //     std::cout << "rank: " << coords.rank + 1 << " file: " << char('A' + coords.file) << '\n';
+        //     printBB(rayAttacks(1ULL << 61, i, EAST));
+        // }
         
     }
 
+    Bitboard knight(int pos){
+        return knightTable[pos];
+    }
 
+    Bitboard king(int pos){
+        return kingTable[pos];
+    }
+
+    Bitboard pawn(int pos, int color){
+        return color == WHITE ? pawnTable[0][pos] : pawnTable[1][pos];
+    }
+
+    Bitboard bishop(Bitboard occupied, int pos){
+        return rayAttacks(occupied, pos, NORTHWEST) | rayAttacks(occupied, pos, NORTHEAST) | rayAttacks(occupied, pos, SOUTHWEST) | rayAttacks(occupied, pos, SOUTHEAST);
+    }
+
+    Bitboard rook(Bitboard occupied, int pos){
+        return rayAttacks(occupied, pos, WEST) | rayAttacks(occupied, pos, EAST) | rayAttacks(occupied, pos, SOUTH) | rayAttacks(occupied, pos, NORTH);
+    }
+
+    Bitboard queen(Bitboard occupied, int pos){
+        return bishop(occupied, pos) | rook(occupied, pos);
+    }
 }
 
 

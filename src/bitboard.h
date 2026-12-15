@@ -15,11 +15,17 @@ constexpr int popcount(Bitboard b){return std::popcount(b);}
 
 constexpr int getLSB(Bitboard b){return std::countr_zero(b);}
 
+constexpr int getMSB(Bitboard b){return 63 - std::countl_zero(b);}
+
+
 
 struct Coords { int rank; int file; };
 
 constexpr   Coords intToCoords(int x){
-                return {7 - (x / 8), x % 8};
+                Coords coords;
+                coords.rank = 7 - (x / 8);
+                coords.file = x % 8;
+                return coords;
             }
 
 constexpr   int coordsToInt(Coords c){
