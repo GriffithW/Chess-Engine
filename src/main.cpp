@@ -8,4 +8,7 @@ int main(){
 
     attacks::init();
 
+    Bitboard moves = attacks::bishop(board.occupied(), 36);
+    printBB(board.occupied());
+    printBB(moves);
 }

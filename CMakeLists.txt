@@ -9,7 +9,7 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
 
-add_executable(engine src/main.cpp src/board.cpp
+add_executable(engine src/main.cpp src/board.cpp src/movegen.cpp
   src/attacks.cpp)
 
 if(MSVC)

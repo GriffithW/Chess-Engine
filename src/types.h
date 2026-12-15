@@ -9,7 +9,7 @@ enum CastlingRights { WK_CASTLE = 1, WQ_CASTLE = 2, BK_CASTLE = 4, BQ_CASTLE = 8
 
 enum Direction { NORTH, SOUTH, EAST, WEST, NORTHEAST, NORTHWEST, SOUTHEAST, SOUTHWEST };
 
-enum MoveFlag{ QUIET, CAPTURE, DOUBLE_PUSH, EN_PASSANT, CASTLE, PROMOTION};
+enum MoveFlag{ QUIET = 0, CAPTURE = 1, DOUBLE_PUSH = 2, EN_PASSANT = 4, CASTLE = 8, PROMOTION = 16};
 
 enum GenType { ALL_MOVES, CAPTURES_ONLY };
 
@@ -27,9 +27,9 @@ struct MoveList {
 
     void addMove(Move move){moves[count++] = move;}
 
-    Move popMove(){return moves[count--];}
+    Move popMove(){return moves[--count];}
 
-    int getCount(){return count;}
+    int getCount() const {return count;}
 
     Move& operator[](int i){return moves[i];}
 

@@ -17,7 +17,10 @@ constexpr int getLSB(Bitboard b){return std::countr_zero(b);}
 
 constexpr int getMSB(Bitboard b){return 63 - std::countl_zero(b);}
 
-
+constexpr Bitboard RANK_1 = 0xFF00000000000000ULL;
+constexpr Bitboard RANK_3 = 0x0000FF0000000000ULL;
+constexpr Bitboard RANK_6 = 0x0000000000FF0000ULL;
+constexpr Bitboard RANK_8 = 0x00000000000000FFULL;
 
 struct Coords { int rank; int file; };
 

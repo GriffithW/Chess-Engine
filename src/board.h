@@ -20,7 +20,12 @@ public:
     Bitboard occupied() const { return bitboards[WHITE] | bitboards[BLACK]; }
 
     Bitboard occupiedColor(int color) const { return bitboards[color];}
-    Bitboard getPieceType(int type, int color){return bitboards[type] & bitboards[color]; }
+
+    Bitboard getPieceType (int type, int color) const {return bitboards[type] & bitboards[color]; }
+
+    void setEnPassant(int pos){epSquare = pos;}
+
+    int getEnPassant() const {return epSquare;}
 
     bool loadBoardFromFEN(const std::string& fen);
     void print() const;
