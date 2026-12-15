@@ -11,17 +11,12 @@ constexpr std::string_view PIECES = "pnbrqk";
 
 struct PieceInfo { int type; int color; };
 
-struct Coords { int rank; int file; };
 
 std::optional<PieceInfo> charToPiece(char c){
     unsigned char uc = static_cast<unsigned char>(c);
     auto pos = PIECES.find(static_cast<unsigned char>(tolower(uc)));
     if(pos == std::string_view::npos) return std::nullopt;
     return PieceInfo{ static_cast<int>(pos), std::isupper(uc) ? WHITE : BLACK};
-}
-
-Coords intToCoords(int x){
-    return {x / 8, x % 8};
 }
 
 bool Board::loadBoardFromFEN(const std::string& fen){
@@ -50,7 +45,7 @@ bool Board::loadBoardFromFEN(const std::string& fen){
 
             if(!info) return false;
 
-            int pos = rank * 8 + file;
+            int pos = (7 - rank) * 8 + file;
             uint64_t b = 1ULL << pos;
             bitboards[info->type] |= b;
             bitboards[info->color] |= b;
@@ -67,7 +62,7 @@ bool Board::loadBoardFromFEN(const std::string& fen){
         else if(c == 'q') castling |= BQ_CASTLE;
     }
 
-    epSquare = (ep == "-" || ep.size() != 2) ? -1 : (ep[1] - '1') * 8 + (ep[0] - 'a');
+    epSquare = (ep == "-" || ep.size() != 2) ? -1 : ('8' - ep[1]) * 8 + (ep[0] - 'a');
 
     stm = sidesTurn == "w" ? WHITE : BLACK;
 
@@ -94,7 +89,7 @@ void Board::print() const{
         }
     }
 
-    for(int i = 7; i >= 0; --i){
+    for(int i = 7; i  >= 0; --i){
         std::cout << i + 1 << " | " << board[i] << '\n';
     }
     std::cout << "    ABCDEFGH\n";

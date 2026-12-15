@@ -15,10 +15,29 @@ constexpr int popcount(Bitboard b){return std::popcount(b);}
 
 constexpr int getLSB(Bitboard b){return std::countr_zero(b);}
 
+
+struct Coords { int rank; int file; };
+
+constexpr   Coords intToCoords(int x){
+                return {7 - (x / 8), x % 8};
+            }
+
+constexpr   int coordsToInt(Coords c){
+                return (7 - c.rank) * 8 + c.file;
+            }
+
+constexpr   int coordsToInt(int rank, int file){
+                return (7 - rank) * 8 + file;
+            }
+
+constexpr bool validCoords(Coords coords){
+                return coords.file < 8 && coords.file >= 0 && coords.rank < 8 && coords.rank >= 0;
+            }
+
 inline void printBB(Bitboard b) {
     for (int rank = 7; rank >= 0; rank--) {
         for (int file = 0; file < 8; file++)
-            std::cout << (hasPiece(b, rank * 8 + file) ? "1 " : ". ");
+            std::cout << (hasPiece(b, coordsToInt(rank, file)) ? "1 " : ". ");
         std::cout << '\n';
     }
     std::cout << '\n';

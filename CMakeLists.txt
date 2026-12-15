@@ -10,7 +10,7 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 
 add_executable(engine src/main.cpp src/board.cpp
-  src/pieces.cpp)
+  src/attacks.cpp)
 
 if(MSVC)
   target_compile_options(engine PRIVATE /W4)
