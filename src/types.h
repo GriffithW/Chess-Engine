@@ -16,8 +16,8 @@ enum GenType { ALL_MOVES, CAPTURES_ONLY };
 struct Move {
     int from;
     int to;
-    int flag = QUIET;
-    int promotion = 0;
+    int flag;
+    int promotion;
 };
 
 

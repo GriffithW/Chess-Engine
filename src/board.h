@@ -13,6 +13,7 @@ struct UndoInfo {
 };
 
 class Board { 
+
 public:
     //void makeMove(Move m);
     //void unmakeMove(Move m);
@@ -30,6 +31,7 @@ public:
     bool loadBoardFromFEN(const std::string& fen);
     void print() const;
     int sideToMove() const { return stm; }
+
 private:
     uint64_t bitboards[8] = {};
     int castling = 0;
