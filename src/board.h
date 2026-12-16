@@ -10,7 +10,11 @@ struct UndoInfo {
     int castling;
     int epSquare;
     int halfmoveClock;
+
+    bool operator==(const UndoInfo&) const = default;
 };
+
+ 
 
 class Board { 
 
@@ -18,11 +22,19 @@ public:
     void makeMove(Move m);
     void unmakeMove(Move m);
 
+    std::string toFEN() const;
+
+    char charAt(int sq) const;
+
+    Bitboard getColorsAttacks(int color) const;
+
     Bitboard occupied() const { return bitboards[WHITE] | bitboards[BLACK]; }
 
     Bitboard occupiedColor(int color) const { return bitboards[color];}
 
     Bitboard getPieceType (int type, int color) const {return bitboards[type] & bitboards[color]; }
+
+    bool isCheck(int color) const;
 
     void setEnPassant(int pos){epSquare = pos;}
 
@@ -34,7 +46,17 @@ public:
 
     int castlingRights() const {return castling;}
     int pieceAt(int pos){return pieceOn[pos];}
+
+    bool operator==(const Board&) const = default;   // add inside the Board class
+
+    
 private:
+
+    #ifndef NDEBUG
+    Move debugMove{};
+    const char* debugWhere = "";
+    std::string debugFenBefore;
+    #endif
     int pieceOn[64];
     uint64_t bitboards[8] = {};
     int castling = 15;
@@ -52,6 +74,17 @@ private:
     }
 
     void removePiece(int type, int color, int pos){
+        #ifndef NDEBUG
+        bool badArgs = pos < 0 || pos > 63 || type < PAWN || type > KING
+                || (color != WHITE && color != BLACK);
+        if (badArgs || !hasPiece(bitboards[type], pos) || !hasPiece(bitboards[color], pos)) {
+        std::cout << "removePiece failed in " << debugWhere << "\n"
+                  << "  type " << type << ", color " << color << ", sq " << pos << "\n"
+                  << "  move " << moveToString(debugMove) << " flag " << debugMove.flag << "\n"
+                  << "  FEN (mid-move) " << toFEN() << "\n";
+        std::exit(1);
+    }
+#endif
         clearBit(bitboards[type], pos);
         clearBit(bitboards[color], pos);
         pieceOn[pos] = NO_PIECE;
@@ -61,4 +94,6 @@ private:
         removePiece(type, color, from);
         putPiece(type, color, to);
     }
+
+    
 };

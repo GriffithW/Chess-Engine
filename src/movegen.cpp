@@ -4,23 +4,7 @@
 namespace movegen {
     namespace {
 
-        void movePiecesType(const Board& board, MoveList& moves, int piece){
-            Bitboard p = board.getPieceType(piece, board.sideToMove());
-            
-            while(p){
-                int pos = getLSB(p);
-                Bitboard attacks = attacks::getAttackType(piece, pos, board.occupied());
-                attacks = getValidAttacks(board, attacks);
-                while(attacks){
-                    int a = getLSB(attacks);
-                    clearBit(attacks, a);
-
-                    int flag = board.occupied() & a ? CAPTURE : QUIET;
-
-                    moves.addMove({pos, a, flag, 0});
-                }
-            }
-        }
+        
 
         
         Bitboard getValidAttacks(const Board& board,  Bitboard attacks){
@@ -30,6 +14,36 @@ namespace movegen {
         Bitboard findCaptures(const Board& board, Bitboard attacks){
             int color = board.sideToMove() == WHITE ? BLACK : WHITE;
             return board.occupiedColor(color) & attacks;
+        }
+        
+        void movePiecesType(const Board& board, MoveList& moves, int piece){
+            Bitboard p = board.getPieceType(piece, board.sideToMove());
+            
+            while(p){
+                int pos = getLSB(p);
+                clearBit(p, pos);
+                Bitboard attacks = attacks::getAttackType(piece, pos, board.occupied());
+                attacks = getValidAttacks(board, attacks);
+                // if(piece == KING){
+                //     std::cout << '\n';
+                //     printBB(attacks);
+                //     std::cout << '\n';
+                // }
+                attacks ^= piece == KING ? attacks & board.getColorsAttacks(board.sideToMove() == WHITE ? BLACK : WHITE) : 0;
+                // if(piece == KING){
+                //     std::cout << '\n';
+                //     printBB(attacks);
+                //     std::cout << '\n';
+                // }
+                while(attacks){
+                    int a = getLSB(attacks);
+                    clearBit(attacks, a);
+
+                    int flag = hasPiece(board.occupied(), a) ? CAPTURE : QUIET;
+
+                    moves.addMove({pos, a, flag, 0});
+                }
+            }
         }
 
         void addPawnMove(MoveList& moves, int from, int to, int flag, int color) {
@@ -64,6 +78,28 @@ namespace movegen {
                 moves.addMove({from, to, DOUBLE_PUSH});
             }
         }
+        void findPawnCaptures(const Board& board, MoveList& moves, Bitboard pawns){
+            while(pawns){
+                int pos = getLSB(pawns);
+                clearBit(pawns, pos);
+                Bitboard attacks = attacks::pawn(pos, board.sideToMove());
+                Bitboard ep = board.getEnPassant() == -1 ? 0 : intToBitPos(board.getEnPassant()) & attacks;
+
+                attacks = findCaptures(board, attacks);
+
+                attacks |= ep;
+
+                while(attacks){
+                    int a = getLSB(attacks);
+                    clearBit(attacks, a);
+                    int from = pos;
+                    int to = a;
+                    int flag = hasPiece(ep, a) ? CAPTURE | EN_PASSANT : CAPTURE;
+                    addPawnMove(moves, from, to, flag, board.sideToMove());
+                }
+
+            }
+    }
 
         void pushBlackPawns(const Board& board, MoveList& moves, Bitboard pawns){
             Bitboard empty = ~board.occupied();
@@ -98,28 +134,7 @@ namespace movegen {
             findPawnCaptures(board, moves, pawns);
         }
     }
-    void findPawnCaptures(const Board& board, MoveList& moves, Bitboard pawns){
-            while(pawns){
-                int pos = getLSB(pawns);
-                clearBit(pawns, pos);
-                Bitboard attacks = attacks::pawn(pos, board.sideToMove());
-                Bitboard ep = board.getEnPassant() == -1 ? 0 : intToBitPos(board.getEnPassant()) & attacks;
-
-                attacks = findCaptures(board, attacks);
-
-                attacks |= ep;
-
-                while(attacks){
-                    int a = getLSB(attacks);
-                    clearBit(attacks, a);
-                    int from = pos;
-                    int to = a;
-                    int flag = hasPiece(ep, a) ? CAPTURE | EN_PASSANT : CAPTURE;
-                    addPawnMove(moves, from, to, flag, board.sideToMove());
-                }
-
-            }
-    }
+    
 
     void findPieceCaptures(const Board& board, MoveList& moves){
             Bitboard pawns = board.getPieceType(PAWN, board.sideToMove());
@@ -154,15 +169,17 @@ namespace movegen {
 
         Bitboard occupied = board.occupied();
 
-        int queenEmpty = board.sideToMove() == WHITE ? WQ_EMPTY : BQ_EMPTY;
-        int kingEmpty = board.sideToMove() == WHITE ? WK_EMPTY : BK_EMPTY;
+        Bitboard queenEmpty = board.sideToMove() == WHITE ? WQ_EMPTY : BQ_EMPTY;
+        Bitboard kingEmpty = board.sideToMove() == WHITE ? WK_EMPTY : BK_EMPTY;
 
         if((occupied & queenEmpty) && (kingEmpty & occupied)) return;
 
-        Bitboard attacked = attacks::getColorsAttacks(board, board.sideToMove());
+        int them = board.sideToMove() == WHITE ? BLACK : WHITE;
+        Bitboard attacked = board.getColorsAttacks(them);
 
-        int kingSafe = board.sideToMove() == WHITE ? WK_SAFE : BK_SAFE;
-        int queenSafe = board.sideToMove() == WHITE ? WQ_SAFE : BQ_SAFE;
+        Bitboard kingSafe = board.sideToMove() == WHITE ? WK_SAFE : BK_SAFE;
+        Bitboard queenSafe = board.sideToMove() == WHITE ? WQ_SAFE : BQ_SAFE;
+
         int king = board.sideToMove() == WHITE ? 60 : 4;
 
         if((rights & kingRight) && !(kingEmpty & occupied) && !(kingSafe & attacked))
@@ -172,6 +189,7 @@ namespace movegen {
             moves.addMove({king, king - 2, CASTLE, 0});
 
     }
+
     void generateMoves(const Board& board, MoveList& moves, GenType type){
 
         switch(type){

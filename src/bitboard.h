@@ -2,6 +2,7 @@
 #include <bit>
 #include <iostream>
 #include "types.h"
+#include <string>
 
 constexpr Bitboard intToBitPos(int pos){ return 1ULL << pos;}
 
@@ -17,6 +18,12 @@ constexpr int getLSB(Bitboard b){return std::countr_zero(b);}
 
 constexpr int getMSB(Bitboard b){return 63 - std::countl_zero(b);}
 
+constexpr std::string squareName(int sq) {
+        return { char('a' + sq % 8), char('0' + 8 - sq / 8) };   // a8 = 0 numbering
+    }
+
+constexpr std::string moveToString(Move m) { return squareName(m.from) + squareName(m.to); }
+
 constexpr Bitboard RANK_1 = 0xFF00000000000000ULL;
 constexpr Bitboard RANK_3 = 0x0000FF0000000000ULL;
 constexpr Bitboard RANK_6 = 0x0000000000FF0000ULL;
@@ -27,15 +34,15 @@ constexpr Bitboard FILE_A = 0x0101010101010101ULL;
 
 constexpr Bitboard FILE_H = FILE_A << 7;
 
-constexpr Bitboard BK_SAFE = 0x0E00000000000000ULL;
-constexpr Bitboard BQ_SAFE = 0x3800000000000000ULL;
-constexpr Bitboard WQ_SAFE = 0x0000000000000038ULL;
-constexpr Bitboard WK_SAFE = 0x000000000000000EULL;
+constexpr Bitboard WK_SAFE = 0x7000000000000000ULL;
+constexpr Bitboard WQ_SAFE = 0x1C00000000000000ULL;
+constexpr Bitboard BK_SAFE = 0x0000000000000070ULL;
+constexpr Bitboard BQ_SAFE = 0x000000000000001CULL;
 
-constexpr Bitboard BK_EMPTY = 0x060000000000000ULL;
-constexpr Bitboard BQ_EMPTY = 0x700000000000000ULL;
-constexpr Bitboard WQ_EMPTY = 0x000000000000070ULL;
-constexpr Bitboard WK_EMPTY = 0x000000000000006ULL;
+constexpr Bitboard WK_EMPTY = 0x6000000000000000ULL;
+constexpr Bitboard WQ_EMPTY = 0x0E00000000000000ULL;
+constexpr Bitboard BK_EMPTY = 0x0000000000000060ULL;
+constexpr Bitboard BQ_EMPTY = 0x000000000000000EULL;
 
 struct Coords { int rank; int file; };
 

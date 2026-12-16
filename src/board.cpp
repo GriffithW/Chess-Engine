@@ -7,6 +7,7 @@
 #include <bit>
 #include <algorithm>
 #include <array>
+#include "attacks.h"
 
 constexpr std::string_view PIECES = "pnbrqk";
 
@@ -30,6 +31,8 @@ namespace {
 
         return m;
     }
+
+   
 }
 
 constexpr auto CASTLE_MASK = generateCastleMask();
@@ -39,6 +42,11 @@ std::optional<PieceInfo> charToPiece(char c){
     auto pos = PIECES.find(static_cast<unsigned char>(tolower(uc)));
     if(pos == std::string_view::npos) return std::nullopt;
     return PieceInfo{ static_cast<int>(pos), std::isupper(uc) ? WHITE : BLACK};
+}
+
+char pieceToChar(int type, int color) {
+    char c = PIECES[type];
+    return color == WHITE ? static_cast<char>(std::toupper(static_cast<unsigned char>(c))) : c;
 }
 
 bool Board::loadBoardFromFEN(const std::string& fen){
@@ -90,17 +98,78 @@ bool Board::loadBoardFromFEN(const std::string& fen){
     return true;
 }
 
+//doesn't count opposing king as blocker
+Bitboard Board::getColorsAttacks(int color) const{
+    Bitboard attacks = 0;
+    
+    Bitboard pawns = getPieceType(PAWN, color);
+
+    attacks |= color != WHITE ? (pawns << 9) & ~FILE_A | (pawns << 7) & ~FILE_H : (pawns >> 7) & ~FILE_A | (pawns >> 9) & ~FILE_H;
+    
+    Bitboard knights = getPieceType(KNIGHT, color);
+
+    while(knights){
+        int k = getLSB(knights);
+        clearBit(knights, k);
+        attacks |= attacks::knight(k);
+    }
+    Bitboard k = getPieceType(KING, color);
+
+    if(k)
+        attacks |= attacks::king(getLSB(k));
+
+    Bitboard o = occupied();
+    
+    Bitboard otherKing = getPieceType(KING, color == WHITE ? BLACK : WHITE);
+
+    o ^= otherKing;
+
+    Bitboard q = getPieceType(QUEEN, color);
+    Bitboard diag = getPieceType(BISHOP, color) | q;
+    Bitboard straight = getPieceType(ROOK, color) | q;
+    // printBB(q);
+    // printBB(diag);
+    // printBB(straight);
+
+    while(diag){
+        int d = getLSB(diag);
+        clearBit(diag, d);
+        attacks |= attacks::bishop(o, d);
+    }
+
+    while(straight){
+        int s = getLSB(straight);
+        clearBit(straight, s);
+        attacks |= attacks::rook(o, s);
+    }
+    return attacks;
+}
+bool Board::isCheck(int color) const {
+    Bitboard attacks = getColorsAttacks(color == WHITE ? BLACK : WHITE);
+     
+    //printBB(attacks);
+    return attacks & getPieceType(KING, color);
+}
+
 void Board::makeMove(Move move){
+    #ifndef NDEBUG
+    debugMove = move;
+    debugWhere = "makeMove";
+    #endif
     int us = stm;
     int them = us == WHITE ? BLACK : WHITE;
-    epSquare = 0;
+    
     int piece = pieceAt(move.from);
     
     UndoInfo info = {-1, castling, epSquare, halfmoveClock};
+    
+    halfmoveClock = (piece == PAWN) | (move.flag & CAPTURE) ? 0 : halfmoveClock + 1;
 
+    
+    epSquare = -1;
     castling &= CASTLE_MASK[move.from] & CASTLE_MASK[move.to];
 
-    halfmoveClock++;
+    
 
     removePiece(piece, stm, move.from);
 
@@ -130,6 +199,10 @@ void Board::makeMove(Move move){
 }
 
 void Board::unmakeMove(Move move){
+    #ifndef NDEBUG
+    debugMove = move;
+    debugWhere = "unmakeMove";
+    #endif
     int us = stm;
     int them = us == WHITE ? BLACK : WHITE;
     stm = them;
@@ -148,7 +221,7 @@ void Board::unmakeMove(Move move){
 
     
     if(move.flag & EN_PASSANT){
-        int sq = stm == WHITE ? move.to - 8 : move.to + 8;
+        int sq = stm == WHITE ? move.to + 8 : move.to - 8;
         putPiece(PAWN, them, sq);
     }else if(move.flag & CASTLE){
         int r = move.to % 8 == 2 ? move.to + 1 : move.to - 1;
@@ -158,7 +231,8 @@ void Board::unmakeMove(Move move){
     else if(move.flag & CAPTURE){
         putPiece(info.captured, them, move.to);
     }
-
+    if(pieceAt(63) == 259)
+        stm = stm;
     putPiece((move.flag & PROMOTION) ? PAWN : piece, stm, move.from);
     
     fullmoveNumber = stm == BLACK ? fullmoveNumber - 1 : fullmoveNumber;
@@ -190,4 +264,57 @@ void Board::print() const{
     }
     std::cout << "    ABCDEFGH\n";
 
+}
+
+
+char Board::charAt(int sq) const {
+    Bitboard bit = intToBitPos(sq);
+    for (int type = PAWN; type <= KING; type++)
+        if (bitboards[type] & bit)
+            return pieceToChar(type, (bitboards[WHITE] & bit) ? WHITE : BLACK);
+    return '.';
+}
+
+std::string Board::toFEN() const {
+    std::string fen;
+
+    // 1. Piece placement: a8 = 0, so square order matches FEN order
+    for (int row = 0; row < 8; row++) {
+        int empty = 0;
+        for (int file = 0; file < 8; file++) {
+            char c = charAt(row * 8 + file);   // '.' for an empty square
+            if (c == '.') {
+                empty++;
+                continue;
+            }
+            if (empty) { fen += char('0' + empty); empty = 0; }
+            fen += c;
+        }
+        if (empty) fen += char('0' + empty);
+        if (row < 7) fen += '/';
+    }
+
+    // 2. Side to move
+    fen += (sideToMove() == WHITE) ? " w " : " b ";
+
+    // 3. Castling rights
+    std::string castle;
+    if (castling & WK_CASTLE) castle += 'K';
+    if (castling & WQ_CASTLE) castle += 'Q';
+    if (castling & BK_CASTLE) castle += 'k';
+    if (castling & BQ_CASTLE) castle += 'q';
+    fen += castle.empty() ? "-" : castle;
+
+    // 4. En passant square
+    fen += ' ';
+    if (epSquare == -1) {
+        fen += '-';
+    } else {
+        fen += char('a' + epSquare % 8);
+        fen += char('0' + 8 - epSquare / 8);
+    }
+
+    // 5. Move clocks
+    fen += ' ' + std::to_string(halfmoveClock) + ' ' + std::to_string(fullmoveNumber);
+    return fen;
 }

@@ -42,5 +42,4 @@ namespace attacks {
         }
     }
 
-    Bitboard getColorsAttacks(const Board& board, int color);
 }
