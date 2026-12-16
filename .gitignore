@@ -2,3 +2,4 @@ build/
 .vscode/
 build-release/
 build-Debug/
+version/

@@ -6,7 +6,7 @@
 
 namespace search {
     struct SearchInfo{
-        uint16_t nodes = 0;
+        uint64_t nodes = 0;
         bool stopped = false;
         bool canStop = false;
         Move bestMove{};

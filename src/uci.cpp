@@ -1,11 +1,12 @@
 
 #include "uci.h"
 #include <random>
+#include <algorithm>
 
 const std::string START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
-
 namespace uci{
     namespace{
+        int moveOverhead = 100;
         bool parseMove(const Board& board, std::string s, Move& move){
             MoveList moves;
             movegen::generateMoves(board, moves);
@@ -59,10 +60,15 @@ namespace uci{
                 else if(token == "movetime") ss >> movetime;
             }
 
-            int myTime = (board.sideToMove() == WHITE) ? wtime : btime;
-            int myInc = (board.sideToMove() == WHITE) ? winc : binc;
+            int clock  = (board.sideToMove() == WHITE) ? wtime : btime;
+            int myInc  = (board.sideToMove() == WHITE) ? winc : binc;
+            int myTime = std::max(0, clock - moveOverhead);
 
-            int limit = movetime ? movetime : (myTime ? myTime / 20 + myInc / 2 : 0);
+            int limit = 0;                                  // 0 = no time limit
+            if(movetime)
+                limit = std::max(1, movetime - moveOverhead);
+            else if(clock > 0)
+                limit = std::max(1, std::min(myTime, myTime / 20 + myInc / 2));
             int maxDepth = depth ? depth : 64;
 
             Move best = search::search(board, limit, maxDepth);
@@ -84,13 +90,23 @@ namespace uci{
             if(cmd == "uci"){
                 std::cout << "id name MyEngine\n"
                           << "id author Griffith\n"
+                          << "option name Move Overhead type spin default 100 min 0 max 5000\n"
                           << "uciok" << std::endl;
             }
             else if(cmd == "isready") std::cout << "readyok" <<std::endl;
             else if(cmd == "ucinewgame") board.loadBoardFromFEN(START_FEN);
             else if(cmd == "position") handlePosition(board, ss);
             else if(cmd == "go") handleGo(board, ss);
+            else if (cmd == "setoption") {
+                std::string token, name, value;
+                ss >> token;                                  // "name"
+                while (ss >> token && token != "value")
+                    name += (name.empty() ? "" : " ") + token;
+                ss >> value;
+                if (name == "Move Overhead") moveOverhead = std::stoi(value);
+            }
             else if(cmd == "quit") break;
+            
         }
     }
 

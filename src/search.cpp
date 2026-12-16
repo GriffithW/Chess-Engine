@@ -6,6 +6,21 @@ constexpr int MATE = 100'000;
 
 
 namespace search {
+    int scoreMove(Board& board, const Move& m){
+        if((m.flag & PROMOTION) && m.promotion == QUEEN) return 200;
+        if(!(m.flag & CAPTURE)) return 0;
+        int victim = (m.flag & EN_PASSANT) ? PAWN : board.pieceAt(m.to);
+        return 100 + victim * 10 - board.pieceAt(m.from);
+    }
+
+    void pickMove(MoveList& moves, int scores[], int start){
+        int best = start;
+        for(int i = start; i < moves.count; ++i){
+            if(scores[i] > scores[best]) best = i;
+        }
+        std::swap(moves[start], moves[best]);
+        std::swap(scores[start], scores[best]);
+    }
     void checkTime(SearchInfo& info){
         if (!info.canStop || info.timeLimitMs <= 0) return;
         auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -28,12 +43,18 @@ namespace search {
         }
 
         MoveList moves;
-        movegen::generateMoves(board, moves, CAPTURES_ONLY);
+        movegen::generateMoves(board, moves, inCheck ? ALL_MOVES : CAPTURES_ONLY);
+
 
         int legal = 0;
+        int scores[256];
+        for(int i = 0; i < moves.count; ++i){
+            scores[i] = scoreMove(board, moves[i]);
+        }
 
         for(int i = 0; i < moves.count; ++i){
-            Move m = moves.moves[i];
+            pickMove(moves, scores, i);
+            Move m = moves[i];
             int mover = board.sideToMove();
             board.makeMove(m);
             if(board.isCheck(mover)){
@@ -68,19 +89,29 @@ namespace search {
         movegen::generateMoves(board, moves);
 
         int legal = 0;
+        int scores[256];
+        for(int i = 0; i < moves.count; ++i){
+            if(ply == 0 && moves[i].from == info.bestMove.from && moves[i].to == info.bestMove.to
+                    && moves[i].promotion == info.bestMove.promotion)
+                    scores[i] = 10'000;
+            else
+                scores[i] = scoreMove(board, moves[i]);
+        }
 
         for(int i = 0; i < moves.count; ++i){
             int mover = board.sideToMove();
-            board.makeMove(moves.moves[i]);
+            pickMove(moves, scores, i);
+            Move m = moves[i];
+            board.makeMove(m);
 
             if(board.isCheck(mover)){
-                board.unmakeMove(moves.moves[i]);
+                board.unmakeMove(m);
                 continue;
             }
             legal++;
 
             int score = -negamax(board, depth - 1, -beta, -alpha, ply + 1, info);
-            board.unmakeMove(moves.moves[i]);
+            board.unmakeMove(m);
             if (info.stopped) return 0;
 
             if(score >= beta){
@@ -90,7 +121,7 @@ namespace search {
             if(score > alpha){
                 alpha = score;
                 if(ply == 0)
-                    info.bestMove = moves.moves[i];
+                    info.bestMove = m;
             }
 
         }

@@ -17,3 +17,7 @@ if(MSVC)
 else()
   target_compile_options(engine PRIVATE -Wall -Wextra)
 endif()
+
+if(MINGW)
+  target_link_options(engine PRIVATE -static)
+endif()
