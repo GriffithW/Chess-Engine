@@ -22,6 +22,21 @@ constexpr Bitboard RANK_3 = 0x0000FF0000000000ULL;
 constexpr Bitboard RANK_6 = 0x0000000000FF0000ULL;
 constexpr Bitboard RANK_8 = 0x00000000000000FFULL;
 
+
+constexpr Bitboard FILE_A = 0x0101010101010101ULL;
+
+constexpr Bitboard FILE_H = FILE_A << 7;
+
+constexpr Bitboard BK_SAFE = 0x0E00000000000000ULL;
+constexpr Bitboard BQ_SAFE = 0x3800000000000000ULL;
+constexpr Bitboard WQ_SAFE = 0x0000000000000038ULL;
+constexpr Bitboard WK_SAFE = 0x000000000000000EULL;
+
+constexpr Bitboard BK_EMPTY = 0x060000000000000ULL;
+constexpr Bitboard BQ_EMPTY = 0x700000000000000ULL;
+constexpr Bitboard WQ_EMPTY = 0x000000000000070ULL;
+constexpr Bitboard WK_EMPTY = 0x000000000000006ULL;
+
 struct Coords { int rank; int file; };
 
 constexpr   Coords intToCoords(int x){

@@ -140,6 +140,49 @@ namespace attacks {
     Bitboard queen(Bitboard occupied, int pos){
         return bishop(occupied, pos) | rook(occupied, pos);
     }
+
+    //doesn't count opposing king as blocker
+    Bitboard getColorsAttacks(const Board& board, int color){
+        Bitboard attacks = 0;
+        
+        Bitboard pawns = board.getPieceType(PAWN, color);
+
+        attacks |= color != WHITE ? (pawns << 9) & ~FILE_A | (pawns << 7) & ~FILE_H : (pawns >> 7) & ~FILE_H | (pawns >> 9) & ~FILE_A;
+        
+        Bitboard knights = board.getPieceType(KNIGHT, color);
+
+        while(knights){
+            int k = getLSB(knights);
+            clearBit(knights, k);
+            attacks |= knight(k);
+        }
+        int k = board.getPieceType(KING, color);
+        attacks |= king(getLSB(k));
+
+        Bitboard occupied = board.occupied();
+        
+        int otherKing = board.getPieceType(KING, board.sideToMove() == WHITE ? BLACK : WHITE);
+
+        occupied ^= otherKing;
+
+        Bitboard q = board.getPieceType(QUEEN, color);
+        Bitboard diag = board.getPieceType(BISHOP, color) | q;
+        Bitboard straight = board.getPieceType(ROOK, color) | q;
+
+        while(diag){
+            int d = getLSB(diag);
+            clearBit(diag, d);
+            attacks |= bishop(occupied, d);
+        }
+
+        while(straight){
+            int s = getLSB(straight);
+            clearBit(straight, s);
+            attacks |= rook(occupied, s);
+        }
+
+        return attacks;
+    }
 }
 
 

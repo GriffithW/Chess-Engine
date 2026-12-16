@@ -1,6 +1,6 @@
 #pragma once
 #include "types.h"
-#include "bitboard.h"
+#include "board.h"
 
 namespace attacks {
     void init();
@@ -16,4 +16,31 @@ namespace attacks {
     Bitboard rook(Bitboard occupied, int pos);
 
     Bitboard queen(Bitboard occupied, int pos);
+
+    constexpr Bitboard getAttackType(int piece, int pos, Bitboard occupied = 0, int color = WHITE){
+        switch(piece){
+            case KNIGHT:
+                return knight(pos);
+                
+            case KING: 
+                return king(pos);
+                
+            case PAWN:
+                return pawn(pos, color);
+                
+            case BISHOP:
+                return bishop(occupied, pos);
+                
+            case ROOK:
+                return rook(occupied, pos);
+
+            case QUEEN:
+                return queen(occupied, pos);
+                
+            default:
+                return 0;
+        }
+    }
+
+    Bitboard getColorsAttacks(const Board& board, int color);
 }

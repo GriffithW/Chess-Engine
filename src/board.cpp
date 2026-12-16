@@ -5,12 +5,34 @@
 #include <string_view>
 #include <optional>
 #include <bit>
-
+#include <algorithm>
+#include <array>
 
 constexpr std::string_view PIECES = "pnbrqk";
 
 struct PieceInfo { int type; int color; };
+namespace {
+    constexpr std::array<int, 64> generateCastleMask(){
+        std::array<int, 64> m{};
+        for(int i = 0; i < 64; i++) m[i] = WK_CASTLE | WQ_CASTLE | BK_CASTLE | BQ_CASTLE;
 
+        m[0] &= ~BQ_CASTLE;
+
+        m[4] &= ~(BK_CASTLE | BQ_CASTLE);
+
+        m[7] &= ~BK_CASTLE;
+
+        m[56] &= ~WQ_CASTLE;
+
+        m[60] &= ~(WK_CASTLE | WQ_CASTLE);
+
+        m[63] &= ~WK_CASTLE;
+
+        return m;
+    }
+}
+
+constexpr auto CASTLE_MASK = generateCastleMask();
 
 std::optional<PieceInfo> charToPiece(char c){
     unsigned char uc = static_cast<unsigned char>(c);
@@ -22,6 +44,7 @@ std::optional<PieceInfo> charToPiece(char c){
 bool Board::loadBoardFromFEN(const std::string& fen){
     std::istringstream ss(fen);
     std::string positions, sidesTurn, castleRights, ep;
+    std::fill(std::begin(pieceOn), std::end(pieceOn), -1);
     
     for(auto& n : bitboards)
         n = 0;
@@ -46,9 +69,7 @@ bool Board::loadBoardFromFEN(const std::string& fen){
             if(!info) return false;
 
             int pos = (7 - rank) * 8 + file;
-            uint64_t b = 1ULL << pos;
-            bitboards[info->type] |= b;
-            bitboards[info->color] |= b;
+            putPiece(info->type, info->color, pos);
             file++;
         }
     }
@@ -68,6 +89,81 @@ bool Board::loadBoardFromFEN(const std::string& fen){
 
     return true;
 }
+
+void Board::makeMove(Move move){
+    int us = stm;
+    int them = us == WHITE ? BLACK : WHITE;
+    epSquare = 0;
+    int piece = pieceAt(move.from);
+    
+    UndoInfo info = {-1, castling, epSquare, halfmoveClock};
+
+    castling &= CASTLE_MASK[move.from] & CASTLE_MASK[move.to];
+
+    halfmoveClock++;
+
+    removePiece(piece, stm, move.from);
+
+    if(move.flag & DOUBLE_PUSH){
+        epSquare = stm == WHITE ? move.from - 8 : move.from + 8; 
+    }
+    else if(move.flag & EN_PASSANT){
+        int sq = stm == WHITE ? move.to + 8 : move.to - 8;
+        removePiece(PAWN, them, sq);
+        info.captured = PAWN;
+    }else if(move.flag & CASTLE){
+        int r = move.to % 8 == 2 ? move.to + 1 : move.to - 1;
+        int rfrom = move.to % 8 == 2 ? move.to - 2 : move.to + 1;
+        movePiece(ROOK, stm, rfrom, r);
+    }
+    else if(move.flag & CAPTURE){
+        info.captured = pieceAt(move.to);
+        removePiece(pieceAt(move.to), them, move.to);
+    }
+
+    putPiece((move.flag & PROMOTION) ? move.promotion : piece, stm, move.to);
+    
+    history.push_back(info);
+
+    fullmoveNumber = stm == BLACK ? fullmoveNumber + 1 : fullmoveNumber;
+    stm = them;
+}
+
+void Board::unmakeMove(Move move){
+    int us = stm;
+    int them = us == WHITE ? BLACK : WHITE;
+    stm = them;
+    them = us;
+
+    int piece = pieceAt(move.to); 
+
+    UndoInfo info = history.back();
+    history.pop_back();
+
+    halfmoveClock = info.halfmoveClock;
+    castling = info.castling;
+    epSquare = info.epSquare;
+
+    removePiece(piece, stm, move.to);
+
+    
+    if(move.flag & EN_PASSANT){
+        int sq = stm == WHITE ? move.to - 8 : move.to + 8;
+        putPiece(PAWN, them, sq);
+    }else if(move.flag & CASTLE){
+        int r = move.to % 8 == 2 ? move.to + 1 : move.to - 1;
+        int rfrom = move.to % 8 == 2 ? move.to - 2 : move.to + 1;
+        movePiece(ROOK, stm, r, rfrom);
+    }
+    else if(move.flag & CAPTURE){
+        putPiece(info.captured, them, move.to);
+    }
+
+    putPiece((move.flag & PROMOTION) ? PAWN : piece, stm, move.from);
+    
+    fullmoveNumber = stm == BLACK ? fullmoveNumber - 1 : fullmoveNumber;
+}
+
 
 void Board::print() const{
     std::vector<std::string> board(8, std::string(8, ' '));

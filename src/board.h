@@ -15,8 +15,8 @@ struct UndoInfo {
 class Board { 
 
 public:
-    //void makeMove(Move m);
-    //void unmakeMove(Move m);
+    void makeMove(Move m);
+    void unmakeMove(Move m);
 
     Bitboard occupied() const { return bitboards[WHITE] | bitboards[BLACK]; }
 
@@ -32,9 +32,12 @@ public:
     void print() const;
     int sideToMove() const { return stm; }
 
+    int castlingRights() const {return castling;}
+    int pieceAt(int pos){return pieceOn[pos];}
 private:
+    int pieceOn[64];
     uint64_t bitboards[8] = {};
-    int castling = 0;
+    int castling = 15;
     int epSquare = -1;
     int halfmoveClock = 0;
     int fullmoveNumber = 1;
@@ -45,11 +48,13 @@ private:
     void putPiece(int type, int color, int pos){
         setBit(bitboards[type], pos);
         setBit(bitboards[color], pos);
+        pieceOn[pos] = type;
     }
 
     void removePiece(int type, int color, int pos){
         clearBit(bitboards[type], pos);
         clearBit(bitboards[color], pos);
+        pieceOn[pos] = NO_PIECE;
     }
 
     void movePiece(int type, int color, int from, int to){

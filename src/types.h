@@ -13,6 +13,8 @@ enum MoveFlag{ QUIET = 0, CAPTURE = 1, DOUBLE_PUSH = 2, EN_PASSANT = 4, CASTLE =
 
 enum GenType { ALL_MOVES, CAPTURES_ONLY };
 
+constexpr int NO_PIECE = -1;
+
 struct Move {
     int from;
     int to;

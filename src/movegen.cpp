@@ -4,6 +4,25 @@
 namespace movegen {
     namespace {
 
+        void movePiecesType(const Board& board, MoveList& moves, int piece){
+            Bitboard p = board.getPieceType(piece, board.sideToMove());
+            
+            while(p){
+                int pos = getLSB(p);
+                Bitboard attacks = attacks::getAttackType(piece, pos, board.occupied());
+                attacks = getValidAttacks(board, attacks);
+                while(attacks){
+                    int a = getLSB(attacks);
+                    clearBit(attacks, a);
+
+                    int flag = board.occupied() & a ? CAPTURE : QUIET;
+
+                    moves.addMove({pos, a, flag, 0});
+                }
+            }
+        }
+
+        
         Bitboard getValidAttacks(const Board& board,  Bitboard attacks){
             return ~board.occupiedColor(board.sideToMove()) & attacks;
         }
@@ -76,6 +95,10 @@ namespace movegen {
             else
                 pushBlackPawns(board, moves, pawns);
             
+            findPawnCaptures(board, moves, pawns);
+        }
+    }
+    void findPawnCaptures(const Board& board, MoveList& moves, Bitboard pawns){
             while(pawns){
                 int pos = getLSB(pawns);
                 clearBit(pawns, pos);
@@ -96,10 +119,74 @@ namespace movegen {
                 }
 
             }
+    }
+
+    void findPieceCaptures(const Board& board, MoveList& moves){
+            Bitboard pawns = board.getPieceType(PAWN, board.sideToMove());
+            findPawnCaptures(board, moves, pawns);
+            for(int piece : {KING, QUEEN, ROOK, KNIGHT, BISHOP}){
+                Bitboard pieces = board.getPieceType(piece, board.sideToMove());
+                while(pieces){
+                    int pos = getLSB(pieces);
+                    clearBit(pieces, pos);
+
+                    Bitboard attacks = attacks::getAttackType(piece, pos, board.occupied());
+
+                    attacks = findCaptures(board, attacks);
+
+                    while(attacks){
+                        int a = getLSB(attacks);
+                        clearBit(attacks, a);
+                        moves.addMove({pos, a, CAPTURE, 0});
+                    }
+                }
+            }
+    }
+
+    void findCastles(const Board& board, MoveList& moves){
+        
+        int rights = board.castlingRights();
+        
+        int kingRight = board.sideToMove() == WHITE ? WK_CASTLE : BK_CASTLE;
+        int queenRight = board.sideToMove() == WHITE ? WQ_CASTLE : BQ_CASTLE;
+
+        if(!(rights & (kingRight | queenRight))) return;
+
+        Bitboard occupied = board.occupied();
+
+        int queenEmpty = board.sideToMove() == WHITE ? WQ_EMPTY : BQ_EMPTY;
+        int kingEmpty = board.sideToMove() == WHITE ? WK_EMPTY : BK_EMPTY;
+
+        if((occupied & queenEmpty) && (kingEmpty & occupied)) return;
+
+        Bitboard attacked = attacks::getColorsAttacks(board, board.sideToMove());
+
+        int kingSafe = board.sideToMove() == WHITE ? WK_SAFE : BK_SAFE;
+        int queenSafe = board.sideToMove() == WHITE ? WQ_SAFE : BQ_SAFE;
+        int king = board.sideToMove() == WHITE ? 60 : 4;
+
+        if((rights & kingRight) && !(kingEmpty & occupied) && !(kingSafe & attacked))
+            moves.addMove({king, king + 2, CASTLE, 0});
+
+        if((rights & queenRight) && !(queenEmpty & occupied) && !(queenSafe & attacked))
+            moves.addMove({king, king - 2, CASTLE, 0});
+
+    }
+    void generateMoves(const Board& board, MoveList& moves, GenType type){
+
+        switch(type){
+            case CAPTURES_ONLY:
+                findPieceCaptures(board, moves);
+            break;
+
+            case ALL_MOVES:
+            default:
+                findAllPawnMoves(board,  moves);
+                findCastles(board, moves);
+                for(int piece : {KING, QUEEN, ROOK, KNIGHT, BISHOP}){
+                    movePiecesType(board, moves, piece);
+                }
         }
     }
 
-    void generateMoves(const Board& board, MoveList& moves, GenType type){
-        findAllPawnMoves(board,  moves);
-    }
 }
