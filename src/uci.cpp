@@ -59,24 +59,14 @@ namespace uci{
                 else if(token == "movetime") ss >> movetime;
             }
 
-            MoveList moves, legal;
-            movegen::generateMoves(board, moves);
+            int myTime = (board.sideToMove() == WHITE) ? wtime : btime;
+            int myInc = (board.sideToMove() == WHITE) ? winc : binc;
 
-            for(int i = 0; i < moves.count; ++i){
-                int mover = board.sideToMove();
-                board.makeMove(moves.moves[i]);
-                if(!board.isCheck(mover)) legal.addMove(moves.moves[i]);
-                board.unmakeMove(moves.moves[i]);
-            }
+            int limit = movetime ? movetime : (myTime ? myTime / 20 + myInc / 2 : 0);
+            int maxDepth = depth ? depth : 64;
 
-            static std::mt19937 rng(std::random_device{}());
-            if(legal.count > 0){
-                Move m = legal.moves[std::uniform_int_distribution<int>(0, legal.count - 1)(rng)];
-                std::cout << "bestmove " << moveToString(m) << std::endl;
-            }
-            else{
-                std::cout << "bestmove 0000" << std::endl;
-            }
+            Move best = search::search(board, limit, maxDepth);
+            std::cout << "bestmove " << moveToString(best) << std::endl;
         }
     }
 
