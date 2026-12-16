@@ -4,6 +4,7 @@
 #include <iostream>
 #include "movegen.h"
 #include <chrono>
+#include "uci.h"
 
 int nodes = 0;
 // void testMakeUnmake(Board& board, int depth) {
@@ -79,30 +80,30 @@ void perftDivide(Board& board, int depth) {
 
 int main(){
     #ifdef NDEBUG
-        std::cout << "Release build\n";
+        //std::cout << "Release build\n";
     #else
         std::cout << "Debug build\n";
     #endif
-    auto start = std::chrono::steady_clock::now();
+    //auto start = std::chrono::steady_clock::now();
     Board board;
     //"rnbqkbnr/pppprrpp/8/8/8/8/PPPP4/RNBQK2R w - - 0 1"
     //"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
     //r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -
-    board.loadBoardFromFEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -");
-    board.print();
+    //board.loadBoardFromFEN("rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8");
+    //board.print();
     attacks::init();
     //std::cout << board.isCheck(WHITE);
-    std::cout << '\n'; 
+    //std::cout << '\n'; 
     //printBB(WK_EMPTY);
     //testMakeUnmake(board, 2);
-    perftDivide(board, 5);
+    //perftDivide(board, 5);
 
-    board.print();
+    //board.print();
 
-    auto end = std::chrono::steady_clock::now();
+    //auto end = std::chrono::steady_clock::now();
 
-    auto duration = std::chrono::duration_cast<std::chrono::microseconds>(end - start);
-
-    std::cout << "Elapsed time: " << duration.count() << " microseconds\n";
+    //auto duration = std::chrono::duration_cast<std::chrono::microseconds>(end - start);
+    uci::uciLoop();
+    //std::cout << "Elapsed time: " << duration.count() << " microseconds\n";
     return 0;
 }

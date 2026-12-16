@@ -22,7 +22,13 @@ constexpr std::string squareName(int sq) {
         return { char('a' + sq % 8), char('0' + 8 - sq / 8) };   // a8 = 0 numbering
     }
 
-constexpr std::string moveToString(Move m) { return squareName(m.from) + squareName(m.to); }
+constexpr std::string moveToString(Move m) {
+    std::string s = squareName(m.from) + squareName(m.to); 
+
+    if(m.flag == PROMOTION)
+        s += "nbrq"[m.promotion - KNIGHT];
+    return s;
+    }
 
 constexpr Bitboard RANK_1 = 0xFF00000000000000ULL;
 constexpr Bitboard RANK_3 = 0x0000FF0000000000ULL;
