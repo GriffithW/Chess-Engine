@@ -6,13 +6,55 @@ constexpr int INF  = 1'000'000;
 
 
 namespace search {
+    std::string scoreToUci(int score) {
+    if (score > MATE - 1000) {                       
+        int plies = MATE - score;                    
+        return "mate " + std::to_string((plies + 1) / 2);
+    }
+    if (score < -MATE + 1000) {                      
+        int plies = MATE + score;
+        return "mate -" + std::to_string((plies + 1) / 2);
+    }
+    return "cp " + std::to_string(score);
+}
     int scoreToTT(int s, int ply)   { return s >  MATE - 1000 ? s + ply : s < -MATE + 1000 ? s - ply : s; }
     int scoreFromTT(int s, int ply) { return s >  MATE - 1000 ? s - ply : s < -MATE + 1000 ? s + ply : s; }
-    int scoreMove(Board& board, const Move& m){
+    
+    int scoreMoveQ(Board& board, const Move& m){
         if((m.flag & PROMOTION) && m.promotion == QUEEN) return 200;
         if(!(m.flag & CAPTURE)) return 0;
         int victim = (m.flag & EN_PASSANT) ? PAWN : board.pieceAt(m.to);
         return 100 + victim * 10 - board.pieceAt(m.from);
+    }
+
+    void storeKiller(SearchInfo& info, int ply, Move m){
+        if(info.killers[ply][0] == m) return;
+        info.killers[ply][1] = info.killers[ply][0];
+        info.killers[ply][0] = m;
+    }
+
+    int scoreCapture(Board& board, const Move& m) {
+        int victim = (m.flag & EN_PASSANT) ? PAWN : board.pieceAt(m.to);
+        return victim * 10 - board.pieceAt(m.from);
+    }
+
+    int scoreMove(Board& board, const Move& m, const Move& ttMove, int ply, const SearchInfo& info) {
+    if (m == ttMove)                                  return 1'000'000;   
+    if ((m.flag & PROMOTION) && m.promotion == QUEEN) return 200'000;     
+    if (m.flag & CAPTURE)                             return 100'000 + scoreCapture(board, m);
+    if (ply < MAX_PLY) {
+        if (m == info.killers[ply][0])                return 90'000;      
+        if (m == info.killers[ply][1])                return 80'000;
+    }
+    int c = (board.sideToMove() == WHITE) ? 0 : 1;
+    return info.history[c][m.from][m.to];                                 
+}
+
+    void updateHistory(SearchInfo& info, Move m, int color, int depth){
+        int c = color == WHITE ? 0 : 1;
+        int& h = info.history[c][m.from][m.to];
+        int bonus = depth * depth;
+        h += bonus - h * bonus / 16384;
     }
 
     void pickMove(MoveList& moves, int scores[], int start){
@@ -23,6 +65,7 @@ namespace search {
         std::swap(moves[start], moves[best]);
         std::swap(scores[start], scores[best]);
     }
+
     void checkTime(SearchInfo& info){
         if (!info.canStop || info.timeLimitMs <= 0) return;
         auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -51,7 +94,7 @@ namespace search {
         int legal = 0;
         int scores[256];
         for(int i = 0; i < moves.count; ++i){
-            scores[i] = scoreMove(board, moves[i]);
+            scores[i] = scoreMoveQ(board, moves[i]);
         }
 
         for(int i = 0; i < moves.count; ++i){
@@ -80,21 +123,22 @@ namespace search {
 
         return alpha;
     }
-    int negamax(Board& board, int depth, int alpha, int beta, int ply, SearchInfo& info, TranspositionTable& table){
+    int negamax(Board& board, int depth, int alpha, int beta, int ply, SearchInfo& info, TranspositionTable& table, bool allowNull){
         
         if ((info.nodes & 2047) == 0) checkTime(info);   
         if (info.stopped) return 0;
         if(ply > 0 && (board.isRepetition() || board.isFiftyMoves())) return 0;
         if(depth == 0) return quiescence(board, alpha, beta, ply, info);
         
-        
+        Move ttMove{};
         Move best{};
         const uint64_t k = board.hashKey();
         const auto& e = table.slot(k);
 
-        if(e.key == k)
+        if(e.key == k){
             best = e.best;
-
+            ttMove = e.best;
+        }
         if(ply > 0 && e.key == k && e.depth >= depth){
             int s = scoreFromTT(e.score, ply);
             if(e.bound == EXACT)
@@ -104,7 +148,18 @@ namespace search {
             if(e.bound == UPPER && s <= alpha)
                 return alpha;
         }
+        
         info.nodes++;
+
+        int us = board.sideToMove();
+        if(allowNull && ply > 0 && depth >= 3 && beta < MATE - 1000 
+                && board.hasNonPawnMaterial(us) && !board.isCheck(us)){
+            NullUndo undo = board.makeNullMove();
+            int score = -negamax(board, depth - 3, -beta, -beta + 1, ply + 1, info, table, false);
+            board.unmakeNullMove(undo);
+            if(info.stopped) return 0;
+            if(score >= beta) return beta;
+        }
 
         int oldAlpha = alpha;
         MoveList moves;
@@ -112,12 +167,9 @@ namespace search {
 
         int legal = 0;
         int scores[256];
+
         for(int i = 0; i < moves.count; ++i){
-            if(moves[i].from == best.from && moves[i].to == best.to
-                    && moves[i].promotion == best.promotion)
-                    scores[i] = 10'000;
-            else
-                scores[i] = scoreMove(board, moves[i]);
+            scores[i] = scoreMove(board, moves[i], ttMove, ply, info);
         }
 
         for(int i = 0; i < moves.count; ++i){
@@ -134,9 +186,13 @@ namespace search {
 
             int score = -negamax(board, depth - 1, -beta, -alpha, ply + 1, info, table);
             board.unmakeMove(m);
-            if (info.stopped) return 0;
+            if (info.stopped) { return 0;}
             
             if(score >= beta){
+                if(!(m.flag & CAPTURE) && !(m.flag & PROMOTION)){
+                    if(ply < MAX_PLY) storeKiller(info, ply, m);
+                    updateHistory(info, m, us, depth);
+                }
                 table.push({board.hashKey(), m, scoreToTT(beta, ply), depth, LOWER}, board.hashKey());
                 return beta;
             }
@@ -167,12 +223,12 @@ namespace search {
         Move best{};
         for(int i = 1; i <= maxDepth; ++i){
             int score = negamax(board, i, -INF, INF, 0, info, table);
-            if(info.stopped) break;
+            if(info.stopped) {if(i > 1) best = info.bestMove; break;}
 
             best = info.bestMove;
             info.canStop = true;
 
-            std::cout << "info depth " << i << " score cp " << score << " nodes " << info.nodes << " pv " 
+            std::cout << "info depth " << i << " score " << scoreToUci(score) << " nodes " << info.nodes << " pv " 
                             << moveToString(best) << std::endl;
         }
         return best;

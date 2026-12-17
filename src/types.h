@@ -22,6 +22,7 @@ struct Move {
     int to;
     int flag;
     int promotion;
+    bool operator==(const Move&) const = default;
 };
 
 
@@ -47,3 +48,4 @@ struct MoveList {
 
     const Move* end() const {return moves + count;}
 };
+

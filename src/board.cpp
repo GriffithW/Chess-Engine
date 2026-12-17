@@ -50,10 +50,10 @@ char pieceToChar(int type, int color) {
 }
 
 bool Board::isRepetition() const {
-    int size = static_cast<int>(history.size());
+    int size = static_cast<int>(hashHistory.size());
     int limit = std::min(halfmoveClock, size);
     for(int back = 4; back <= limit; back += 2)
-        if(history[size - back].hash == hash) return true;
+        if(hashHistory[size - back] == hash) return true;
     return false;
 }
 
@@ -113,6 +113,23 @@ bool Board::loadBoardFromFEN(const std::string& fen){
         hash ^= SIDE_KEY;
 
     return true;
+}
+
+NullUndo Board::makeNullMove(){
+    NullUndo undo{ epSquare, halfmoveClock };
+    hashHistory.push_back(hash);
+    stm = stm == WHITE ? BLACK : WHITE; hash ^= SIDE_KEY; 
+    if(epSquare != -1){ hash ^= EP_KEYS[epSquare % 8]; epSquare = -1; }
+    halfmoveClock = 0;
+    return undo; 
+}
+
+void Board::unmakeNullMove(const NullUndo& undo){
+    stm = (stm == WHITE) ? BLACK : WHITE;
+    epSquare = undo.epSquare;
+    halfmoveClock = undo.halfmoveClock;
+    hash = hashHistory.back();
+    hashHistory.pop_back();
 }
 
 uint64_t Board::computeHash(){

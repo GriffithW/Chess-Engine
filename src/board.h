@@ -15,7 +15,10 @@ struct UndoInfo {
     bool operator==(const UndoInfo&) const = default;
 };
 
- 
+struct NullUndo {
+    int epSquare;
+    int halfmoveClock;
+};
 
 class Board { 
 
@@ -26,7 +29,7 @@ public:
     std::string toFEN() const;
 
     char charAt(int sq) const;
-
+    
     Bitboard getColorsAttacks(int color) const;
 
     Bitboard occupied() const { return bitboards[WHITE] | bitboards[BLACK]; }
@@ -34,7 +37,9 @@ public:
     Bitboard occupiedColor(int color) const { return bitboards[color];}
 
     Bitboard getPieceType (int type, int color) const {return bitboards[type] & bitboards[color]; }
-
+    
+    bool hasNonPawnMaterial(int color) const {return occupiedColor(color) & ~(getPieceType(PAWN, color) 
+                                                                          | getPieceType(KING, color));}
     bool isCheck(int color) const;
 
     void setEnPassant(int pos){epSquare = pos;}
@@ -56,6 +61,11 @@ public:
     bool epCapturable(int sq, int by) const;
     bool isRepetition() const;
     bool isFiftyMoves() const {return halfmoveClock >= 100;}
+
+    NullUndo makeNullMove();
+
+    void unmakeNullMove(const NullUndo& undo);
+
 private:
 
     #ifndef NDEBUG
