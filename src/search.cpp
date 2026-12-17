@@ -2,10 +2,12 @@
 #include "search.h"
 
 constexpr int INF  = 1'000'000;
-constexpr int MATE = 100'000;
+
 
 
 namespace search {
+    int scoreToTT(int s, int ply)   { return s >  MATE - 1000 ? s + ply : s < -MATE + 1000 ? s - ply : s; }
+    int scoreFromTT(int s, int ply) { return s >  MATE - 1000 ? s - ply : s < -MATE + 1000 ? s + ply : s; }
     int scoreMove(Board& board, const Move& m){
         if((m.flag & PROMOTION) && m.promotion == QUEEN) return 200;
         if(!(m.flag & CAPTURE)) return 0;
@@ -78,21 +80,41 @@ namespace search {
 
         return alpha;
     }
-    int negamax(Board& board, int depth, int alpha, int beta, int ply, SearchInfo& info){
-        if ((info.nodes & 2047) == 0) checkTime(info);   // check the clock every 2048 nodes
+    int negamax(Board& board, int depth, int alpha, int beta, int ply, SearchInfo& info, TranspositionTable& table){
+        
+        if ((info.nodes & 2047) == 0) checkTime(info);   
         if (info.stopped) return 0;
-
+        if(ply > 0 && (board.isRepetition() || board.isFiftyMoves())) return 0;
         if(depth == 0) return quiescence(board, alpha, beta, ply, info);
+        
+        
+        Move best{};
+        const uint64_t k = board.hashKey();
+        const auto& e = table.slot(k);
+
+        if(e.key == k)
+            best = e.best;
+
+        if(ply > 0 && e.key == k && e.depth >= depth){
+            int s = scoreFromTT(e.score, ply);
+            if(e.bound == EXACT)
+                return std::clamp(s, alpha, beta);
+            if(e.bound == LOWER && s >= beta)
+                return beta;
+            if(e.bound == UPPER && s <= alpha)
+                return alpha;
+        }
         info.nodes++;
 
+        int oldAlpha = alpha;
         MoveList moves;
         movegen::generateMoves(board, moves);
 
         int legal = 0;
         int scores[256];
         for(int i = 0; i < moves.count; ++i){
-            if(ply == 0 && moves[i].from == info.bestMove.from && moves[i].to == info.bestMove.to
-                    && moves[i].promotion == info.bestMove.promotion)
+            if(moves[i].from == best.from && moves[i].to == best.to
+                    && moves[i].promotion == best.promotion)
                     scores[i] = 10'000;
             else
                 scores[i] = scoreMove(board, moves[i]);
@@ -110,35 +132,41 @@ namespace search {
             }
             legal++;
 
-            int score = -negamax(board, depth - 1, -beta, -alpha, ply + 1, info);
+            int score = -negamax(board, depth - 1, -beta, -alpha, ply + 1, info, table);
             board.unmakeMove(m);
             if (info.stopped) return 0;
-
+            
             if(score >= beta){
+                table.push({board.hashKey(), m, scoreToTT(beta, ply), depth, LOWER}, board.hashKey());
                 return beta;
             }
 
             if(score > alpha){
+                best = m;
                 alpha = score;
                 if(ply == 0)
                     info.bestMove = m;
             }
 
         }
-
         if(legal == 0)
             return board.isCheck(board.sideToMove()) ? -MATE + ply : 0;
+        const uint64_t key = board.hashKey();
+        Bound bound = alpha > oldAlpha ? EXACT : UPPER;
+
+        table.push({key, best, scoreToTT(alpha, ply), depth, bound}, key);
+
         return alpha;
     }
 
-    Move search(Board& board, int timeLimitMs, int maxDepth = 64){
+    Move search(Board& board, int timeLimitMs, int maxDepth, TranspositionTable& table){
         SearchInfo info;
         info.start = std::chrono::steady_clock::now();
         info.timeLimitMs = timeLimitMs;
 
         Move best{};
         for(int i = 1; i <= maxDepth; ++i){
-            int score = negamax(board, i, -INF, INF, 0, info);
+            int score = negamax(board, i, -INF, INF, 0, info, table);
             if(info.stopped) break;
 
             best = info.bestMove;

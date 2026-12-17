@@ -3,6 +3,8 @@
 
 using Bitboard = std::uint64_t;
 
+enum Bound : uint8_t {EXACT, LOWER, UPPER};
+
 enum { PAWN, KNIGHT, BISHOP, ROOK, QUEEN, KING, WHITE, BLACK };
 
 enum CastlingRights { WK_CASTLE = 1, WQ_CASTLE = 2, BK_CASTLE = 4, BQ_CASTLE = 8 };

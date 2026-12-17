@@ -3,6 +3,7 @@
 #include <vector>
 #include "types.h"
 #include "bitboard.h"
+#include <random>
 
 
 struct UndoInfo {
@@ -10,7 +11,7 @@ struct UndoInfo {
     int castling;
     int epSquare;
     int halfmoveClock;
-
+    uint64_t hash;
     bool operator==(const UndoInfo&) const = default;
 };
 
@@ -49,7 +50,12 @@ public:
 
     bool operator==(const Board&) const = default;   // add inside the Board class
 
-    
+    uint64_t hashKey() const {return hash;}
+
+    uint64_t computeHash();
+    bool epCapturable(int sq, int by) const;
+    bool isRepetition() const;
+    bool isFiftyMoves() const {return halfmoveClock >= 100;}
 private:
 
     #ifndef NDEBUG
@@ -57,6 +63,7 @@ private:
     const char* debugWhere = "";
     std::string debugFenBefore;
     #endif
+    uint64_t hash = 0;
     int pieceOn[64];
     uint64_t bitboards[8] = {};
     int castling = 15;
@@ -64,13 +71,34 @@ private:
     int halfmoveClock = 0;
     int fullmoveNumber = 1;
     int stm = WHITE;
-
+    std::vector<uint64_t> hashHistory;
     std::vector<UndoInfo> history;
+    uint64_t PIECE_KEYS[2][6][64];
 
+    uint64_t SIDE_KEY;
+
+    uint64_t EP_KEYS[8];
+    uint64_t CASTLE_KEYS[16];
+
+    void zobristHashInit(){
+        std::mt19937_64 rng(0x9E3779B97F4A7C15ULL);
+        for(auto& color : PIECE_KEYS){
+            for(auto& type : color){
+                for(auto& key : type){
+                    key = rng();
+                }
+            }
+        }
+        SIDE_KEY = rng();
+
+        for(auto& key : EP_KEYS) key = rng();
+        for(auto& key : CASTLE_KEYS) key = rng();
+    }
     void putPiece(int type, int color, int pos){
         setBit(bitboards[type], pos);
         setBit(bitboards[color], pos);
         pieceOn[pos] = type;
+        hash ^= PIECE_KEYS[color - WHITE][type][pos];
     }
 
     void removePiece(int type, int color, int pos){
@@ -85,6 +113,7 @@ private:
         std::exit(1);
     }
 #endif
+        hash ^= PIECE_KEYS[color - WHITE][type][pos];
         clearBit(bitboards[type], pos);
         clearBit(bitboards[color], pos);
         pieceOn[pos] = NO_PIECE;
@@ -95,5 +124,4 @@ private:
         putPiece(type, color, to);
     }
 
-    
 };

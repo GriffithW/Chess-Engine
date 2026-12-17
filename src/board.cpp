@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include "attacks.h"
+#include <random>
 
 constexpr std::string_view PIECES = "pnbrqk";
 
@@ -32,7 +33,6 @@ namespace {
         return m;
     }
 
-   
 }
 
 constexpr auto CASTLE_MASK = generateCastleMask();
@@ -49,11 +49,21 @@ char pieceToChar(int type, int color) {
     return color == WHITE ? static_cast<char>(std::toupper(static_cast<unsigned char>(c))) : c;
 }
 
+bool Board::isRepetition() const {
+    int size = static_cast<int>(history.size());
+    int limit = std::min(halfmoveClock, size);
+    for(int back = 4; back <= limit; back += 2)
+        if(history[size - back].hash == hash) return true;
+    return false;
+}
+
 bool Board::loadBoardFromFEN(const std::string& fen){
+    hashHistory.clear();
+    zobristHashInit();
     std::istringstream ss(fen);
     std::string positions, sidesTurn, castleRights, ep;
     std::fill(std::begin(pieceOn), std::end(pieceOn), -1);
-    
+    hash = 0;
     for(auto& n : bitboards)
         n = 0;
 
@@ -90,14 +100,45 @@ bool Board::loadBoardFromFEN(const std::string& fen){
         else if(c == 'k') castling |= BK_CASTLE;
         else if(c == 'q') castling |= BQ_CASTLE;
     }
+    hash ^= CASTLE_KEYS[castling];
 
     epSquare = (ep == "-" || ep.size() != 2) ? -1 : ('8' - ep[1]) * 8 + (ep[0] - 'a');
 
+    if(epSquare != -1)
+        hash ^= EP_KEYS[epSquare % 8];
+
     stm = sidesTurn == "w" ? WHITE : BLACK;
+
+    if(stm == BLACK)
+        hash ^= SIDE_KEY;
 
     return true;
 }
 
+uint64_t Board::computeHash(){
+    Bitboard o = occupiedColor(BLACK);
+    uint64_t h = 0;
+    while(o){
+        int p = getLSB(o);
+        clearBit(o, p);
+        h ^= PIECE_KEYS[1][pieceAt(p)][p];
+    }
+    o = occupiedColor(WHITE);
+    while(o){
+        int p = getLSB(o);
+        clearBit(o, p);
+        h ^= PIECE_KEYS[0][pieceAt(p)][p];
+    }
+    if(epSquare != -1)
+        h ^= EP_KEYS[epSquare % 8];
+
+    h ^= CASTLE_KEYS[castling];
+
+    if(stm == BLACK)
+        h ^= SIDE_KEY; 
+
+    return h;
+}
 //doesn't count opposing king as blocker
 Bitboard Board::getColorsAttacks(int color) const{
     Bitboard attacks = 0;
@@ -150,6 +191,12 @@ bool Board::isCheck(int color) const {
     //printBB(attacks);
     return attacks & getPieceType(KING, color);
 }
+bool Board::epCapturable(int sq, int by) const {
+    int pushed = by == BLACK ? sq - 8 : sq + 8;      // where the double-pushed pawn landed
+    Bitboard p = 1ULL << pushed;
+    Bitboard beside = ((p << 1) & ~FILE_A) | ((p >> 1) & ~FILE_H);
+    return beside & getPieceType(PAWN, by);
+}
 
 void Board::makeMove(Move move){
     #ifndef NDEBUG
@@ -158,23 +205,30 @@ void Board::makeMove(Move move){
     #endif
     int us = stm;
     int them = us == WHITE ? BLACK : WHITE;
-    
+    hashHistory.push_back(hash);
     int piece = pieceAt(move.from);
-    
-    UndoInfo info = {-1, castling, epSquare, halfmoveClock};
+    UndoInfo info = {-1, castling, epSquare, halfmoveClock, hash};
+
+    if(epSquare != -1) hash ^= EP_KEYS[epSquare % 8];
+
     
     halfmoveClock = (piece == PAWN) | (move.flag & CAPTURE) ? 0 : halfmoveClock + 1;
 
-    
+    hash ^= CASTLE_KEYS[castling];
     epSquare = -1;
     castling &= CASTLE_MASK[move.from] & CASTLE_MASK[move.to];
+    hash ^= CASTLE_KEYS[castling];
 
     
 
     removePiece(piece, stm, move.from);
 
     if(move.flag & DOUBLE_PUSH){
-        epSquare = stm == WHITE ? move.from - 8 : move.from + 8; 
+        int sq = stm == WHITE ? move.from - 8 : move.from + 8;
+        if(epCapturable(sq, them)){
+            epSquare = sq;
+            hash ^= EP_KEYS[epSquare % 8];
+        }
     }
     else if(move.flag & EN_PASSANT){
         int sq = stm == WHITE ? move.to + 8 : move.to - 8;
@@ -195,6 +249,7 @@ void Board::makeMove(Move move){
     history.push_back(info);
 
     fullmoveNumber = stm == BLACK ? fullmoveNumber + 1 : fullmoveNumber;
+    hash ^= SIDE_KEY;
     stm = them;
 }
 
@@ -212,10 +267,8 @@ void Board::unmakeMove(Move move){
 
     UndoInfo info = history.back();
     history.pop_back();
-
-    halfmoveClock = info.halfmoveClock;
-    castling = info.castling;
-    epSquare = info.epSquare;
+    hashHistory.pop_back();
+    
 
     removePiece(piece, stm, move.to);
 
@@ -236,6 +289,12 @@ void Board::unmakeMove(Move move){
     putPiece((move.flag & PROMOTION) ? PAWN : piece, stm, move.from);
     
     fullmoveNumber = stm == BLACK ? fullmoveNumber - 1 : fullmoveNumber;
+
+    halfmoveClock = info.halfmoveClock;
+    castling = info.castling;
+    epSquare = info.epSquare;
+    hash = info.hash;
+    
 }
 
 

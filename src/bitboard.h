@@ -3,7 +3,8 @@
 #include <iostream>
 #include "types.h"
 #include <string>
-
+#include <vector>
+constexpr int MATE = 100'000;
 constexpr Bitboard intToBitPos(int pos){ return 1ULL << pos;}
 
 constexpr bool hasPiece(Bitboard b, int pos){ return b & intToBitPos(pos);}
@@ -25,7 +26,7 @@ constexpr std::string squareName(int sq) {
 constexpr std::string moveToString(Move m) {
     std::string s = squareName(m.from) + squareName(m.to); 
 
-    if(m.flag == PROMOTION)
+    if(m.flag & PROMOTION)
         s += "nbrq"[m.promotion - KNIGHT];
     return s;
     }

@@ -6,6 +6,8 @@
 const std::string START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 namespace uci{
     namespace{
+        TranspositionTable tt;
+        int mb = 16;
         int moveOverhead = 100;
         bool parseMove(const Board& board, std::string s, Move& move){
             MoveList moves;
@@ -49,7 +51,7 @@ namespace uci{
         }
 
         void handleGo(Board& board, std::istringstream& ss){
-            int wtime = 0, btime = 0, winc = 0, binc = 0, depth = 0, movetime = 0;
+            int wtime = 0, btime = 0, winc = 0, binc = 0, depth = 0, movetime = 0, movestogo = 0;
             std::string token;
             while(ss >> token){
                 if(token == "wtime") ss >> wtime;
@@ -58,20 +60,22 @@ namespace uci{
                 else if(token == "binc") ss >> binc;
                 else if(token == "depth") ss >> depth;
                 else if(token == "movetime") ss >> movetime;
+                else if(token == "movestogo") ss >> movestogo;
             }
 
             int clock  = (board.sideToMove() == WHITE) ? wtime : btime;
             int myInc  = (board.sideToMove() == WHITE) ? winc : binc;
             int myTime = std::max(0, clock - moveOverhead);
 
+            int mtg = movestogo > 0 ? movestogo : 20;
             int limit = 0;                                  // 0 = no time limit
             if(movetime)
                 limit = std::max(1, movetime - moveOverhead);
             else if(clock > 0)
-                limit = std::max(1, std::min(myTime, myTime / 20 + myInc / 2));
+                limit = std::max(1, std::min(myTime, myTime / mtg + myInc / 2));
             int maxDepth = depth ? depth : 64;
 
-            Move best = search::search(board, limit, maxDepth);
+            Move best = search::search(board, limit, maxDepth, tt);
             std::cout << "bestmove " << moveToString(best) << std::endl;
         }
     }
@@ -79,7 +83,7 @@ namespace uci{
     void uciLoop(){
         Board board;
         board.loadBoardFromFEN(START_FEN);
-
+        tt.resize(16);
         std::string line;
 
         while(std::getline(std::cin, line)){
@@ -90,21 +94,26 @@ namespace uci{
             if(cmd == "uci"){
                 std::cout << "id name MyEngine\n"
                           << "id author Griffith\n"
+                          << "option name Hash type spin default 16 min 1 max 4096\n"
                           << "option name Move Overhead type spin default 100 min 0 max 5000\n"
                           << "uciok" << std::endl;
             }
             else if(cmd == "isready") std::cout << "readyok" <<std::endl;
-            else if(cmd == "ucinewgame") board.loadBoardFromFEN(START_FEN);
+            else if(cmd == "ucinewgame") {board.loadBoardFromFEN(START_FEN); tt.resize(mb);}
             else if(cmd == "position") handlePosition(board, ss);
             else if(cmd == "go") handleGo(board, ss);
             else if (cmd == "setoption") {
                 std::string token, name, value;
-                ss >> token;                                  // "name"
+                ss >> token;                                  
                 while (ss >> token && token != "value")
                     name += (name.empty() ? "" : " ") + token;
+
                 ss >> value;
-                if (name == "Move Overhead") moveOverhead = std::stoi(value);
-            }
+
+                if(name == "Hash"){tt.resize(std::clamp(std::stoi(value), 1, 4096)); mb = std::stoi(value);}
+                else if (name == "Move Overhead") moveOverhead = std::stoi(value);
+
+                }
             else if(cmd == "quit") break;
             
         }

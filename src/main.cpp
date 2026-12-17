@@ -7,39 +7,50 @@
 #include "uci.h"
 
 int nodes = 0;
-// void testMakeUnmake(Board& board, int depth) {
-//     if (depth == 0) return;
+void testMakeUnmake(Board& board, int depth) {
+    if (depth == 0) return;
     
-//     MoveList moves;
-//     movegen::generateMoves(board, moves);
+    MoveList moves;
+    movegen::generateMoves(board, moves);
 
-//     for (int i = 0; i < moves.count; i++) {
-//         Move m = moves.moves[i];
-//         Board before = board;
+    for (int i = 0; i < moves.count; i++) {
+        Move m = moves.moves[i];
+        Board before = board;
 
-//         board.makeMove(m);
-//         if(board.isCheck(board.sideToMove() == WHITE ? BLACK : WHITE)){
-//             board.unmakeMove(m);
-//             continue;
-//         }
+        board.makeMove(m);
+        if(board.isCheck(board.sideToMove() == WHITE ? BLACK : WHITE)){
+            board.unmakeMove(m);
+            continue;
+        }
 
-//         //board.print();
-//         testMakeUnmake(board, depth - 1);
-//         nodes++;
-//         board.unmakeMove(m);
-
-//         if (!(board == before)) {
-//             std::cout << "Mismatch after unmaking " << " in position "<< moveToString(m) <<'\n';
+        //board.print();
+        testMakeUnmake(board, depth - 1);
+        nodes++;
+        board.unmakeMove(m);
+        if(!(board.hashKey() == board.computeHash())){
+            std::cout << "hash mismatch after unmaking " << " in position "<< moveToString(m) <<'\n';
+                    std::cout << "board: " << board.hashKey() << " copmute: " << board.computeHash();
                        
-//                       before.print();
-//                       std::cout << '\n';
-//                       board.print();
-//                       std::cout << '\n' << before.getEnPassant() << "   " << before.castlingRights() << "   " << before.sideToMove();
-//                       std::cout << '\n' << board.getEnPassant() << "   " << board.castlingRights() << "   " << board.sideToMove();
-//             std::exit(1);
-//         }
-//     }
-// }
+                      before.print();
+                      std::cout << '\n';
+                      board.print();
+                      std::cout << '\n' << before.getEnPassant() << "   " << before.castlingRights() << "   " << before.sideToMove();
+                      std::cout << '\n' << board.getEnPassant() << "   " << board.castlingRights() << "   " << board.sideToMove();
+            std::exit(1);
+        }
+
+        if (!(board == before)) {
+            std::cout << "Mismatch after unmaking " << " in position "<< moveToString(m) <<'\n';
+                       
+                      before.print();
+                      std::cout << '\n';
+                      board.print();
+                      std::cout << '\n' << before.getEnPassant() << "   " << before.castlingRights() << "   " << before.sideToMove();
+                      std::cout << '\n' << board.getEnPassant() << "   " << board.castlingRights() << "   " << board.sideToMove();
+            std::exit(1);
+        }
+    }
+}
 
 uint64_t perft(Board& board, int depth) {
     if (depth == 0) return 1;            // a leaf: count this position
@@ -84,18 +95,19 @@ int main(){
     #else
         std::cout << "Debug build\n";
     #endif
+
     //auto start = std::chrono::steady_clock::now();
     Board board;
     //"rnbqkbnr/pppprrpp/8/8/8/8/PPPP4/RNBQK2R w - - 0 1"
     //"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
     //r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -
-    //board.loadBoardFromFEN("rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8");
+    board.loadBoardFromFEN("rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8");
     //board.print();
     attacks::init();
     //std::cout << board.isCheck(WHITE);
     //std::cout << '\n'; 
     //printBB(WK_EMPTY);
-    //testMakeUnmake(board, 2);
+    //testMakeUnmake(board, 3);
     //perftDivide(board, 5);
 
     //board.print();
