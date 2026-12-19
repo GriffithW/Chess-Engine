@@ -67,12 +67,12 @@ namespace uci{
             int myInc  = (board.sideToMove() == WHITE) ? winc : binc;
             int myTime = std::max(0, clock - moveOverhead);
 
-            int mtg = movestogo > 0 ? movestogo : 20;
+            int mtg = movestogo > 0 ? movestogo : 30;
             int limit = 0;                                  // 0 = no time limit
             if(movetime)
                 limit = std::max(1, movetime - moveOverhead);
             else if(clock > 0)
-                limit = std::max(1, std::min(myTime, myTime / mtg + myInc / 2));
+                limit = std::max(1, std::min(myTime, myTime / mtg + myInc * 3/4));
             int maxDepth = depth ? depth : 64;
 
             Move best = search::search(board, limit, maxDepth, tt);

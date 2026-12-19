@@ -1,10 +1,15 @@
+#pragma once
 #include "bitboard.h"
 #include "movegen.h"
 #include "board.h"
 #include <chrono>
 #include "evaluate.h"
 #include "transpositiontable.h"
+#include <cmath>
+
 namespace search {
+
+
     constexpr int MAX_PLY = 128;
     struct SearchInfo{
         uint64_t nodes = 0;
@@ -16,12 +21,13 @@ namespace search {
         Move killers[MAX_PLY][2]{};
         int history[2][64][64]{};
     };
-
+    void initLMR();
     void checkTime(SearchInfo& info);
 
     int negamax(Board& board, int depth, int alpha, int beta, int ply, SearchInfo& info, TranspositionTable& table, bool allowNull = true);
 
-    int quiescence(Board& board, int alpha, int beta, SearchInfo& info);
+    int quiescence(Board& board, int alpha, int beta, int ply, SearchInfo& info);
 
-    Move search(Board& board, int timeLimitMs, int depth, TranspositionTable& table);
+    int qsearchScore(Board& board);
+    Move search(Board& board, int timeLimitMs, int depth, TranspositionTable& table, uint64_t* nodesOut = nullptr);
 }

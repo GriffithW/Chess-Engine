@@ -19,6 +19,8 @@ constexpr int getLSB(Bitboard b){return std::countr_zero(b);}
 
 constexpr int getMSB(Bitboard b){return 63 - std::countl_zero(b);}
 
+
+
 constexpr std::string squareName(int sq) {
         return { char('a' + sq % 8), char('0' + 8 - sq / 8) };   // a8 = 0 numbering
     }
@@ -50,6 +52,28 @@ constexpr Bitboard WK_EMPTY = 0x6000000000000000ULL;
 constexpr Bitboard WQ_EMPTY = 0x0E00000000000000ULL;
 constexpr Bitboard BK_EMPTY = 0x0000000000000060ULL;
 constexpr Bitboard BQ_EMPTY = 0x000000000000000EULL;
+
+constexpr Bitboard FILES[8] = {
+    0x0101010101010101ULL,
+    FILE_A << 1,
+    FILE_A << 2,
+    FILE_A << 3,
+    FILE_A << 4,
+    FILE_A << 5,
+    FILE_A << 6,
+    FILE_A << 7
+};
+
+constexpr Bitboard ROWS[8] = {
+    0xFF00000000000000ULL,
+    0x00FF000000000000ULL,
+    0x0000FF0000000000ULL,
+    0x000000FF00000000ULL,
+    0x00000000FF000000ULL,
+    0x0000000000FF0000ULL,
+    0x000000000000FF00ULL,
+    0x00000000000000FFULL
+};
 
 struct Coords { int rank; int file; };
 

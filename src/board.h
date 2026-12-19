@@ -37,7 +37,7 @@ public:
     Bitboard occupiedColor(int color) const { return bitboards[color];}
 
     Bitboard getPieceType (int type, int color) const {return bitboards[type] & bitboards[color]; }
-    
+
     bool hasNonPawnMaterial(int color) const {return occupiedColor(color) & ~(getPieceType(PAWN, color) 
                                                                           | getPieceType(KING, color));}
     bool isCheck(int color) const;
@@ -65,7 +65,7 @@ public:
     NullUndo makeNullMove();
 
     void unmakeNullMove(const NullUndo& undo);
-
+    void zobristHashInit();
 private:
 
     #ifndef NDEBUG
@@ -90,20 +90,7 @@ private:
     uint64_t EP_KEYS[8];
     uint64_t CASTLE_KEYS[16];
 
-    void zobristHashInit(){
-        std::mt19937_64 rng(0x9E3779B97F4A7C15ULL);
-        for(auto& color : PIECE_KEYS){
-            for(auto& type : color){
-                for(auto& key : type){
-                    key = rng();
-                }
-            }
-        }
-        SIDE_KEY = rng();
-
-        for(auto& key : EP_KEYS) key = rng();
-        for(auto& key : CASTLE_KEYS) key = rng();
-    }
+    
     void putPiece(int type, int color, int pos){
         setBit(bitboards[type], pos);
         setBit(bitboards[color], pos);

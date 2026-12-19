@@ -56,6 +56,20 @@ bool Board::isRepetition() const {
         if(hashHistory[size - back] == hash) return true;
     return false;
 }
+void Board::zobristHashInit(){
+        std::mt19937_64 rng(0x9E3779B97F4A7C15ULL);
+        for(auto& color : PIECE_KEYS){
+            for(auto& type : color){
+                for(auto& key : type){
+                    key = rng();
+                }
+            }
+        }
+        SIDE_KEY = rng();
+
+        for(auto& key : EP_KEYS) key = rng();
+        for(auto& key : CASTLE_KEYS) key = rng();
+    }
 
 bool Board::loadBoardFromFEN(const std::string& fen){
     hashHistory.clear();

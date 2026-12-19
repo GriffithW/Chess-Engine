@@ -3,3 +3,4 @@ build/
 build-release/
 build-Debug/
 versions/
+data/

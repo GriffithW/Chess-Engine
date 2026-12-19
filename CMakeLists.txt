@@ -9,8 +9,17 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
 
-add_executable(engine src/main.cpp src/board.cpp src/movegen.cpp
+add_library(engine_core STATIC src/board.cpp src/movegen.cpp
   src/attacks.cpp src/uci.cpp src/search.cpp src/evaluate.cpp src/transpositiontable.cpp)
+target_include_directories(engine_core PUBLIC src)
+
+
+add_executable(engine src/main.cpp)
+target_link_libraries(engine PRIVATE engine_core)
+
+add_executable(exporter tools/export_features.cpp)
+target_link_libraries(exporter PRIVATE engine_core)
+
 
 if(MSVC)
   target_compile_options(engine PRIVATE /W4)
@@ -20,4 +29,5 @@ endif()
 
 if(MINGW)
   target_link_options(engine PRIVATE -static)
+  target_link_options(exporter PRIVATE -static)
 endif()
