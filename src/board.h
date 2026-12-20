@@ -27,7 +27,7 @@ public:
     void unmakeMove(Move m);
 
     std::string toFEN() const;
-
+    int see(Move m) const;
     char charAt(int sq) const;
     
     Bitboard getColorsAttacks(int color) const;
@@ -51,7 +51,7 @@ public:
     int sideToMove() const { return stm; }
 
     int castlingRights() const {return castling;}
-    int pieceAt(int pos){return pieceOn[pos];}
+    int pieceAt(int pos)const {return pieceOn[pos];}
 
     bool operator==(const Board&) const = default;   // add inside the Board class
 
@@ -66,6 +66,8 @@ public:
 
     void unmakeNullMove(const NullUndo& undo);
     void zobristHashInit();
+
+    Bitboard attackersTo(int sq, Bitboard occ) const;
 private:
 
     #ifndef NDEBUG
@@ -73,6 +75,9 @@ private:
     const char* debugWhere = "";
     std::string debugFenBefore;
     #endif
+
+    
+
     uint64_t hash = 0;
     int pieceOn[64];
     uint64_t bitboards[8] = {};

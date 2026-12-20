@@ -1,11 +1,19 @@
 
 #include "search.h"
+#include <cstring>
 
 constexpr int INF  = 1'000'000;
 
 
 
 namespace search {
+    namespace {
+        int contHist[12][64][12][64];
+    }
+    void clearHistory(){
+        std::memset(contHist, 0, sizeof(contHist));
+    }
+    int pieceIndex(int color, int type){ return (color == WHITE ? 0 : 6) + type;}
     int LMR_TABLE[64][256];
     void initLMR(){
         for(int d = 1; d < 64; d++){
@@ -44,36 +52,53 @@ namespace search {
     int scoreCapture(Board& board, const Move& m) {
         int victim = (m.flag & EN_PASSANT) ? PAWN : board.pieceAt(m.to);
         return victim * 10 - board.pieceAt(m.from);
+    }   
+
+    void gravity(int& h, int bonus){
+        h += bonus - h * std::abs(bonus) / 16384;
     }
+
+    int quietScore(const Board& board, Move m, const SearchInfo& info, int p1Piece, int p1To, int p2Piece, int p2To){
+        int us = board.sideToMove();
+        int c = (us == WHITE) ? 0 : 1;
+        int piece = pieceIndex(us, board.pieceAt(m.from));
+
+        int score = info.history[c][m.from][m.to];
+        if(p1Piece >= 0) score += contHist[p1Piece][p1To][piece][m.to];
+        if(p2Piece >= 0) score += contHist[p2Piece][p2To][piece][m.to];
+        return score;
+    }
+
+
+    void updateQuietStats(SearchInfo& info, const Board& board, Move m, int bonus, int p1Piece, int p1To, int p2Piece, int p2To){
+        int us = board.sideToMove();
+        int c = (us == WHITE) ? 0 : 1;
+        int piece = pieceIndex(us, board.pieceAt(m.from));
+
+        gravity(info.history[c][m.from][m.to], bonus);
+        if(p1Piece >= 0) gravity(contHist[p1Piece][p1To][piece][m.to], bonus);
+        if(p2Piece >= 0) gravity(contHist[p2Piece][p2To][piece][m.to], bonus);
+    }
+
 
     int scoreMove(Board& board, const Move& m, const Move& ttMove, int ply, const SearchInfo& info) {
     if (m == ttMove)                                  return 1'000'000;   
     if ((m.flag & PROMOTION) && m.promotion == QUEEN) return 200'000;     
-    if (m.flag & CAPTURE)                             return 100'000 + scoreCapture(board, m);
+    if (m.flag & CAPTURE)                             return (board.see(m) >= 0 ? 1 : -1) * 100'000 + scoreCapture(board, m);
     if (ply < MAX_PLY) {
         if (m == info.killers[ply][0])                return 90'000;      
         if (m == info.killers[ply][1])                return 80'000;
     }
     int c = (board.sideToMove() == WHITE) ? 0 : 1;
-    return info.history[c][m.from][m.to];                                 
-}
+    int prev1Piece = (ply >= 1) ? info.stackPiece[ply - 1] : -1;
+    int prev1To = (ply >= 1) ? info.stackTo[ply - 1] : 0;
+    int prev2Piece = (ply >= 2) ? info.stackPiece[ply - 2] : -1;
+    int prev2To = (ply >= 2) ? info.stackTo[ply - 2] : 0;
 
-    void updateHistory(SearchInfo& info, Move m, int color, int depth){
-        int c = color == WHITE ? 0 : 1;
-        int& h = info.history[c][m.from][m.to];
-        int bonus = depth * depth;
-        h += bonus - h * bonus / 16384;
+    return quietScore(board, m, info, prev1Piece, prev1To, prev2Piece, prev2To);
     }
-    void applyHistoryMalus(SearchInfo& info, MoveList& moves, int end, int depth, int color){
-        int c = color == WHITE ? 0 : 1;
-        for(int i = 0; i < end; ++i){
-            if(!(moves[i].flag & CAPTURE) && !(moves[i].flag & PROMOTION)){
-                int& h = info.history[c][moves[i].from][moves[i].to];
-                int bonus = -depth * depth;
-                h += bonus - h * -bonus / 16384;
-            }
-        }
-    }
+
+
     void pickMove(MoveList& moves, int scores[], int start){
         int best = start;
         for(int i = start; i < moves.count; ++i){
@@ -93,6 +118,44 @@ namespace search {
     bool isQuiet(Move m){
         return !(m.flag & CAPTURE) && !(m.flag & PROMOTION);
     }
+
+    bool moveGivesCheck(const Board& board, Move m){
+        int us = board.sideToMove();
+        int them = us == WHITE ? BLACK : WHITE;
+        int ksq = getLSB(board.getPieceType(KING, them));
+        Bitboard kingBB = intToBitPos(ksq);
+        Bitboard fromBB = intToBitPos(m.from);
+
+        if(m.flag & CASTLE){
+            Board copy = board;
+            copy.makeMove(m);
+            return copy.isCheck(them);
+        }
+        
+        Bitboard occ = (board.occupied() ^ fromBB | intToBitPos(m.to));
+
+        if (m.flag & EN_PASSANT)
+            occ ^= intToBitPos(m.to + (us == WHITE ? 8 : -8));
+
+        int piece = (m.flag & PROMOTION) ? m.promotion : board.pieceAt(m.from);
+        Bitboard direct = 0;
+        switch (piece) {
+            case PAWN: direct = attacks::pawn(m.to, us);  break;
+            case KNIGHT: direct = attacks::knight(m.to);  break;
+            case BISHOP: direct = attacks::bishop(occ, m.to); break;
+            case ROOK: direct = attacks::rook(occ, m.to); break;
+            case QUEEN: direct = attacks::queen(occ, m.to); break;
+            default: break;
+        }
+        if(direct & kingBB) return true;
+
+        Bitboard diag = (board.getPieceType(BISHOP, us) | board.getPieceType(QUEEN, us)) & ~fromBB;
+        Bitboard ortho = (board.getPieceType(ROOK, us) | board.getPieceType(QUEEN, us)) & ~fromBB;
+        if(attacks::bishop(occ, ksq) & diag) return true;
+        if(attacks::rook(occ, ksq) & ortho) return true;
+
+        return false;
+    }
     
     int qsearchScore(Board& board){
         static SearchInfo info;
@@ -107,6 +170,7 @@ namespace search {
 
         info.nodes++;
         bool inCheck = board.isCheck(board.sideToMove());
+
         if(!inCheck){
             int standpat = evaluate::evaluate(board);
             if(standpat >= beta)
@@ -128,6 +192,9 @@ namespace search {
         for(int i = 0; i < moves.count; ++i){
             pickMove(moves, scores, i);
             Move m = moves[i];
+
+            if(!inCheck && board.see(m) < 0) continue;
+
             int mover = board.sideToMove();
             board.makeMove(m);
             if(board.isCheck(mover)){
@@ -165,7 +232,7 @@ namespace search {
         //check extension
         depth = inCheck ? depth + 1 : depth;
 
-        if(depth == 0) return quiescence(board, alpha, beta, ply, info);
+        if(depth <= 0) return quiescence(board, alpha, beta, ply, info);
         
         //Transpotion table look up
         Move ttMove{};
@@ -188,12 +255,19 @@ namespace search {
         }
         
         info.nodes++;
-        int staticEval = inCheck ? -INF : evaluate::evaluate(board);
+        int staticEval = inCheck ? NO_EVAL : evaluate::evaluate(board);
+        info.evalStack[ply] = staticEval;
+
+        //improving heuristic for pruning non improving lines
+        int improving = false;
+        if(!inCheck && ply >= 2 && info.evalStack[ply - 2] != NO_EVAL)
+            improving = staticEval > info.evalStack[ply - 2];
+
 
         //reverse futility pruning
-        int margin = 100;
+        int margin = 75;
         bool pvNode = beta - alpha > 1;
-        if(!pvNode && ply > 0 && depth <= 6 && !inCheck && staticEval - margin * depth >= beta && std::abs(beta) < MATE - 1000){
+        if(!pvNode && ply > 0 && depth <= 8 && !inCheck && std::abs(beta) < MATE - 1000 && staticEval - margin * (depth - improving) >= beta){
             return beta;
         }
 
@@ -201,7 +275,8 @@ namespace search {
         //null move pruning
         int us = board.sideToMove();
         if(allowNull && ply > 0 && depth >= 3 && beta < MATE - 1000 
-                && board.hasNonPawnMaterial(us) && !inCheck){
+                && board.hasNonPawnMaterial(us) && !inCheck && staticEval >= beta){
+            info.stackPiece[ply] = -1;
             NullUndo undo = board.makeNullMove();
             int score = -negamax(board, depth - 3, -beta, -beta + 1, ply + 1, info, table, false);
             board.unmakeNullMove(undo);
@@ -222,13 +297,38 @@ namespace search {
         }
         //for late move pruning
         int quietMoves = 0;
+        Move quietList[64];
+        int quietsTried = 0;
 
         for(int i = 0; i < moves.count; ++i){
             int mover = board.sideToMove();
             pickMove(moves, scores, i);
             Move m = moves[i];
             bool quiet = !(m.flag & CAPTURE) && !(m.flag & PROMOTION);
-            
+
+            info.stackPiece[ply] = pieceIndex(us, board.pieceAt(m.from));
+            info.stackTo[ply] = m.to;
+
+            //static exchange evaluation pruning
+            int threshhold = quiet ? -50 * depth : -20 * depth * depth;
+            if (legal > 0 && ply > 0 && !pvNode && alpha > -MATE + 1000 && depth <= 8 && !inCheck && board.see(m) < threshhold){
+                    continue;
+                }
+
+            bool givesCheck = moveGivesCheck(board, m);
+
+            if(quiet){
+                quietMoves++;
+                //late move pruning / futility pruning
+                if(ply > 0 && !pvNode && !inCheck && !givesCheck && legal > 1 && alpha > -MATE + 1000){
+                    bool lmp = depth <= 3 && quietMoves > (3 + depth * depth) / (improving ? 1  : 2);
+                    bool fp = depth <= 2 && staticEval + 120 * depth <= alpha;
+                    if(lmp || fp){
+                        continue;
+                    }
+                }
+            }
+
             board.makeMove(m);
 
             if(board.isCheck(mover)){
@@ -238,20 +338,6 @@ namespace search {
             
 
             legal++;
-            bool givesCheck = board.isCheck(board.sideToMove());
-
-            if(quiet){
-                quietMoves++;
-                //late move pruning / futility pruning
-                if(ply > 0 && !pvNode && !inCheck && !givesCheck && legal > 1 && alpha > -MATE + 1000){
-                    bool lmp = depth <= 3 && quietMoves > 3 + depth * depth;
-                    bool fp = depth <= 2 && staticEval + 120 * depth <= alpha;
-                    if(lmp || fp){
-                        board.unmakeMove(m);
-                        continue;
-                    }
-                }
-            }
             
 
             int score;
@@ -260,9 +346,13 @@ namespace search {
             if(legal == 1){
                 score = -negamax(board, newDepth, -beta, -alpha, ply + 1, info, table);
             }else{
+                
+
                 int R = 0;
                 if(depth >= 3 && legal > 3 && quiet && !inCheck && !givesCheck){
                     R = LMR_TABLE[std::min(depth, 63)][std::min(legal, 255)];
+                    if(!improving)
+                        R++;
                     R = std::clamp(R, 0, newDepth - 1);
                 }
 
@@ -281,12 +371,22 @@ namespace search {
             if(score >= beta){
                 if(quiet){
                     if(ply < MAX_PLY) storeKiller(info, ply, m);
-                    updateHistory(info, m, us, depth);
-                    applyHistoryMalus(info, moves, i, depth, us);
+                    int bonus = depth * depth;
+                    int prev1Piece = (ply >= 1) ? info.stackPiece[ply - 1] : -1;   
+                    int prev1To    = (ply >= 1) ? info.stackTo[ply - 1]    : 0;
+                    int prev2Piece = (ply >= 2) ? info.stackPiece[ply - 2] : -1;   
+                    int prev2To    = (ply >= 2) ? info.stackTo[ply - 2]    : 0;
+                    updateQuietStats(info, board, m, bonus, prev1Piece, prev1To, prev2Piece, prev2To);
+                    for(int j = 0; j < quietsTried; j++)
+                        updateQuietStats(info, board, quietList[j], -bonus, prev1Piece, prev1To, prev2Piece, prev2To);
                 }
                 table.push({board.hashKey(), m, scoreToTT(beta, ply), depth, LOWER}, board.hashKey());
                 return beta;
             }
+
+            if(quiet && quietsTried < 64)
+                quietList[quietsTried++] = m;
+
 
             if(score > alpha){
                 best = m;
@@ -317,7 +417,7 @@ namespace search {
             std::chrono::steady_clock::now() - info.start).count();
 
             if(info.canStop && softMs > 0 && elapsed > softMs / 2) break;
-            
+
             int score = negamax(board, i, -INF, INF, 0, info, table);
             if(info.stopped) {if(i > 1) best = info.bestMove; break;}
 

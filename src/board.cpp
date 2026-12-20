@@ -37,6 +37,79 @@ namespace {
 
 constexpr auto CASTLE_MASK = generateCastleMask();
 
+Bitboard Board::attackersTo(int sq, Bitboard occ) const {
+    Bitboard knights = bitboards[KNIGHT];
+    Bitboard kings = bitboards[KING];
+    Bitboard diags = bitboards[BISHOP] | bitboards[QUEEN];
+    Bitboard orthos = bitboards[ROOK] | bitboards[QUEEN];
+    
+    return attacks::pawn(sq, BLACK) & getPieceType(PAWN, WHITE) |
+           attacks::pawn(sq, WHITE) & getPieceType(PAWN, BLACK) |
+           attacks::knight(sq)      & knights                   |
+           attacks::king(sq)        & kings                     |
+           attacks::bishop(occ, sq) & diags              |
+           attacks::rook(occ, sq) & orthos;
+}
+
+
+constexpr int SEE_VALUE[6] = { 100, 300, 300, 500, 900, 20000 };
+
+int Board::see(Move m) const {
+    int from = m.from, to = m.to;
+
+    int captured = (m.flag & EN_PASSANT) ? PAWN
+                 : (m.flag & CAPTURE) ? pieceAt(to)
+                 : -1;
+
+    int gain[32];
+    int d = 0;
+    gain[0] = (captured >= 0) ? SEE_VALUE[captured] : 0;
+
+    Bitboard occ = intToBitPos(from) ^ occupied();
+    if (m.flag & EN_PASSANT)
+        occ ^= intToBitPos(from + (sideToMove() == WHITE ? 8 : -8));
+
+    int attackerType = pieceAt(from);
+    int side = (sideToMove() == WHITE) ? BLACK : WHITE;
+
+    Bitboard diag = bitboards[BISHOP] | bitboards[QUEEN];
+    Bitboard ortho = bitboards[ROOK] | bitboards[QUEEN];
+    Bitboard attackers = attackersTo(to, occ) & occ;
+
+    while(true) {
+        Bitboard ours = attackers & bitboards[side];
+        if(!ours) break;
+
+        int type = PAWN;
+        Bitboard pick = 0;
+        for(; type <= KING; type++){
+            pick = ours & bitboards[type];
+            if(pick) break;
+        }
+
+        if (type == KING && (attackers & bitboards[side == WHITE ? BLACK : WHITE] & occ))
+            break;
+
+        d++;
+        gain[d] = SEE_VALUE[attackerType] - gain[d - 1];
+        if(std::max(-gain[d - 1], gain[d]) < 0) break;
+
+        //removes piece from occupied and finds if new pieces now attack
+        occ ^= pick & -pick;
+        attackers |= (attacks::bishop(occ, to) & diag)
+                    | (attacks::rook(occ, to) & ortho);
+        attackers &= occ;
+
+        attackerType = type;
+        side = (side == WHITE) ? BLACK : WHITE;
+    }
+
+    while(d > 0){
+        gain[d - 1] = -std::max(-gain[d - 1], gain[d]);
+        d--;
+    }
+    return gain[0];
+}
 std::optional<PieceInfo> charToPiece(char c){
     unsigned char uc = static_cast<unsigned char>(c);
     auto pos = PIECES.find(static_cast<unsigned char>(tolower(uc)));

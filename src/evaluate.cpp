@@ -2,6 +2,7 @@
 #include "attacks.h"
 #include "features.h"
 #include "weights.h"
+#include "bitboard.h"
 namespace evaluate{
     constexpr int PIECE_VALUES[6] = { 100, 320, 330, 500, 900, 0};
 
@@ -104,12 +105,10 @@ namespace evaluate{
     }
 
     template<bool TRACE>
-    void evalRookInOpenFile(const Board& board, int side, int mg[2], int eg[2], Trace* trace, int sq){
+    void evalRookInOpenFile(const Board& board, int side, int mg[2], int eg[2], Trace* trace, int sq, Bitboard ourPawns, Bitboard theirPawns){
         int us = side == 0 ? WHITE : BLACK;
         int them = side == 1 ? WHITE : BLACK;
 
-        Bitboard ourPawns = board.getPieceType(PAWN, us);
-        Bitboard theirPawns = board.getPieceType(PAWN, them);
         int f = sq % 8;
         if(!(ourPawns & FILES[f])){
             int open = !(FILES[f] & theirPawns); 
@@ -120,8 +119,8 @@ namespace evaluate{
                 trace->coef[feat::OPENROOKFILE + open] += sign;
             }
         }
-
     }
+
     bool insufficientMaterial(const Board& board) {
         int count = popcount(board.occupied());
         if(count > 4) return false;              // almost every position exits here
@@ -140,16 +139,13 @@ namespace evaluate{
         Bitboard bb = board.getPieceType(BISHOP, BLACK);
         return wb && bb && (bool(wb & LIGHT) == bool(bb & LIGHT));
     }
-    Bitboard getMobilityArea(const Board& board, int side){
+    Bitboard getMobilityArea(const Board& board, int side, Bitboard theirPawns){
         int us = side == 0 ? WHITE : BLACK;
         int them = side == 1 ? WHITE : BLACK;
-        Bitboard theirPawns = board.getPieceType(PAWN, them);
         Bitboard pawnAttacks = 0;
-        while(theirPawns){
-            int p = getLSB(theirPawns);
-            clearBit(theirPawns, p);
-            pawnAttacks |= attacks::pawn(p, them);
-        }
+        pawnAttacks = (them == WHITE)
+            ? ((theirPawns >> 7) & ~FILE_A) | ((theirPawns >> 9) & ~FILE_H)
+            : ((theirPawns << 9) & ~FILE_A) | ((theirPawns << 7) & ~FILE_H);
         Bitboard ourPieces = board.occupiedColor(us);
         Bitboard mArea = pawnAttacks | ourPieces;
 
@@ -183,8 +179,10 @@ namespace evaluate{
             evalPassedPawns<TRACE>(board, side, mg, eg, trace);
             int color = (side == 0) ? WHITE : BLACK;
             int sign = (side == 0) ? 1 : -1;
-
-            Bitboard mobilityArea = getMobilityArea(board, side);
+            
+            Bitboard theirPawns = board.getPieceType(PAWN, color == WHITE ? BLACK : WHITE);
+            Bitboard ourPawns = board.getPieceType(PAWN, color);
+            Bitboard mobilityArea = getMobilityArea(board, side, theirPawns);
             for (int t = PAWN; t <= KING; t++) {
                 Bitboard bb = board.getPieceType(t, color);
                 if(t == BISHOP){
@@ -198,7 +196,7 @@ namespace evaluate{
                     int sq = getLSB(bb);
                     clearBit(bb, sq);
 
-                    if (t == ROOK) evalRookInOpenFile<TRACE>(board, side, mg, eg, trace, sq);
+                    if (t == ROOK) evalRookInOpenFile<TRACE>(board, side, mg, eg, trace, sq, ourPawns, theirPawns);
 
                     int idx = (side == 0) ? sq : (sq ^ 56);   // mirror for black
                     mg[side] += W(feat::MATERIAL + t)[0] + W(feat::PST + t * 64 + idx)[0];

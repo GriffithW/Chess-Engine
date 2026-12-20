@@ -167,7 +167,7 @@ int main(int argc, char* argv[]){
 // @echo off
 // "C:\Program Files (x86)\Cute Chess\cutechess-cli.exe" ^
 //   -engine name=new  cmd=versions\engine_v9.exe ^
-//   -engine name=base cmd=versions\engine_v7_oldtime.exe ^
+//   -engine name=base cmd=versions\engine_v8.exe ^
 //   -each proto=uci tc=8+0.08 option.Hash=32 "option.Move Overhead=50" ^
 //   -openings file=C:\Users\Gargl\workspace\engines\books\8moves_v3.pgn format=pgn order=random ^
 //   -repeat -games 2 -rounds 20000 ^
@@ -183,7 +183,8 @@ int main(int argc, char* argv[]){
 //   -engine name=sf2600 cmd=versions\stockfish.exe option.UCI_LimitStrength=true option.UCI_Elo=2600 ^
 //   -each proto=uci tc=8+0.08 option.Hash=32 "option.Move Overhead=50" ^
 //   -openings file=C:\Users\Gargl\workspace\engines\books\8moves_v3.pgn format=pgn order=random ^
-//   -repeat -games 2 -rounds 125 ^
+//   -repeat -games 2 -rounds 20000 ^
+//   -sprt elo0=0 elo1=5 alpha=0.05 beta=0.05 ^
 //   -concurrency 8 -recover -ratinginterval 20 ^
 //   -pgnout sf_games.pgn
 // pause

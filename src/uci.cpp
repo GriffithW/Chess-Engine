@@ -106,7 +106,7 @@ namespace uci{
                           << "uciok" << std::endl;
             }
             else if(cmd == "isready") std::cout << "readyok" <<std::endl;
-            else if(cmd == "ucinewgame") {board.loadBoardFromFEN(START_FEN); tt.resize(mb);}
+            else if(cmd == "ucinewgame") {board.loadBoardFromFEN(START_FEN); tt.resize(mb); search::clearHistory();}
             else if(cmd == "position") handlePosition(board, ss);
             else if(cmd == "go") handleGo(board, ss);
             else if (cmd == "setoption") {
