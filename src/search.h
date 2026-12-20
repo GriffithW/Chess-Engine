@@ -29,5 +29,5 @@ namespace search {
     int quiescence(Board& board, int alpha, int beta, int ply, SearchInfo& info);
 
     int qsearchScore(Board& board);
-    Move search(Board& board, int timeLimitMs, int depth, TranspositionTable& table, uint64_t* nodesOut = nullptr);
+    Move search(Board& board, int softMs, int hardMs, int depth, TranspositionTable& table, uint64_t* nodesOut = nullptr);
 }

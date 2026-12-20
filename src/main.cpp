@@ -113,7 +113,7 @@ void bench(int depth) {
 
         uint64_t searched = 0;
         auto start = std::chrono::steady_clock::now();
-        search::search(board, 0, depth, table, &searched);
+        search::search(board, 0, 0, depth, table, &searched);
         std::chrono::duration<double> elapsed = std::chrono::steady_clock::now() - start;
 
         totalNodes += searched;
@@ -161,3 +161,47 @@ int main(int argc, char* argv[]){
     //std::cout << "Elapsed time: " << duration.count() << " microseconds\n";
     return 0;
 }
+
+//cute chess tournament test
+
+// @echo off
+// "C:\Program Files (x86)\Cute Chess\cutechess-cli.exe" ^
+//   -engine name=new  cmd=versions\engine_v9.exe ^
+//   -engine name=base cmd=versions\engine_v7_oldtime.exe ^
+//   -each proto=uci tc=8+0.08 option.Hash=32 "option.Move Overhead=50" ^
+//   -openings file=C:\Users\Gargl\workspace\engines\books\8moves_v3.pgn format=pgn order=random ^
+//   -repeat -games 2 -rounds 20000 ^
+//   -sprt elo0=0 elo1=5 alpha=0.05 beta=0.05 ^
+//   -concurrency 8 -recover -ratinginterval 20 ^
+//   -pgnout sprt_games.pgn
+// pause
+
+
+// @echo off
+// "C:\Program Files (x86)\Cute Chess\cutechess-cli.exe" ^
+//   -engine name=new  cmd=versions\engine_v8.exe ^
+//   -engine name=sf2600 cmd=versions\stockfish.exe option.UCI_LimitStrength=true option.UCI_Elo=2600 ^
+//   -each proto=uci tc=8+0.08 option.Hash=32 "option.Move Overhead=50" ^
+//   -openings file=C:\Users\Gargl\workspace\engines\books\8moves_v3.pgn format=pgn order=random ^
+//   -repeat -games 2 -rounds 125 ^
+//   -concurrency 8 -recover -ratinginterval 20 ^
+//   -pgnout sf_games.pgn
+// pause
+
+// Score of new vs sf2600: 128 - 84 - 38  [0.588] 250
+// ...      new playing White: 64 - 40 - 21  [0.596] 125
+// ...      new playing Black: 64 - 44 - 17  [0.580] 125
+// ...      White vs Black: 108 - 104 - 38  [0.508] 250
+// Elo difference: 61.8 +/- 40.3, LOS: 99.9 %, DrawRatio: 15.2 %
+// SPRT: llr 0 (0.0%), lbound -inf, ubound inf
+
+// Player: new
+//    "Draw by 3-fold repetition": 8
+//    "Draw by fifty moves rule": 19
+//    "Draw by insufficient mating material": 10
+//    "Draw by stalemate": 1
+//    "Loss: Black mates": 40
+//    "Loss: White mates": 44
+//    "Win: Black mates": 64
+//    "Win: White mates": 64
+// Player: sf2600

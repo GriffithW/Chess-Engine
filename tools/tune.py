@@ -81,7 +81,7 @@ def read_features(path):
     env, order = {}, []
     for name, expr in re.findall(r"constexpr\s+int\s+(\w+)\s*=\s*([^;]+);", open(path).read()):
         env[name] = eval(expr, {}, env)          # expressions like "PST + 6 * 64"
-        if name != "COUNT":
+        if name != "COUNT" and (not order or env[name] >= order[-1][1]):
             order.append((name, env[name]))
     return order, env["COUNT"]
 

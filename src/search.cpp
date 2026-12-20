@@ -64,7 +64,16 @@ namespace search {
         int bonus = depth * depth;
         h += bonus - h * bonus / 16384;
     }
-
+    void applyHistoryMalus(SearchInfo& info, MoveList& moves, int end, int depth, int color){
+        int c = color == WHITE ? 0 : 1;
+        for(int i = 0; i < end; ++i){
+            if(!(moves[i].flag & CAPTURE) && !(moves[i].flag & PROMOTION)){
+                int& h = info.history[c][moves[i].from][moves[i].to];
+                int bonus = -depth * depth;
+                h += bonus - h * -bonus / 16384;
+            }
+        }
+    }
     void pickMove(MoveList& moves, int scores[], int start){
         int best = start;
         for(int i = start; i < moves.count; ++i){
@@ -79,6 +88,10 @@ namespace search {
         auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
         std::chrono::steady_clock::now() - info.start).count();
         if (elapsed >= info.timeLimitMs) info.stopped = true;
+    }
+
+    bool isQuiet(Move m){
+        return !(m.flag & CAPTURE) && !(m.flag & PROMOTION);
     }
     
     int qsearchScore(Board& board){
@@ -148,6 +161,9 @@ namespace search {
         if(ply >= MAX_PLY - 1) return evaluate::evaluate(board);
 
         bool inCheck = board.isCheck(board.sideToMove());
+        
+        //check extension
+        depth = inCheck ? depth + 1 : depth;
 
         if(depth == 0) return quiescence(board, alpha, beta, ply, info);
         
@@ -172,11 +188,20 @@ namespace search {
         }
         
         info.nodes++;
+        int staticEval = inCheck ? -INF : evaluate::evaluate(board);
+
+        //reverse futility pruning
+        int margin = 100;
+        bool pvNode = beta - alpha > 1;
+        if(!pvNode && ply > 0 && depth <= 6 && !inCheck && staticEval - margin * depth >= beta && std::abs(beta) < MATE - 1000){
+            return beta;
+        }
+
 
         //null move pruning
         int us = board.sideToMove();
         if(allowNull && ply > 0 && depth >= 3 && beta < MATE - 1000 
-                && board.hasNonPawnMaterial(us) && !board.isCheck(us)){
+                && board.hasNonPawnMaterial(us) && !inCheck){
             NullUndo undo = board.makeNullMove();
             int score = -negamax(board, depth - 3, -beta, -beta + 1, ply + 1, info, table, false);
             board.unmakeNullMove(undo);
@@ -195,7 +220,8 @@ namespace search {
         for(int i = 0; i < moves.count; ++i){
             scores[i] = scoreMove(board, moves[i], ttMove, ply, info);
         }
-        
+        //for late move pruning
+        int quietMoves = 0;
 
         for(int i = 0; i < moves.count; ++i){
             int mover = board.sideToMove();
@@ -209,9 +235,25 @@ namespace search {
                 board.unmakeMove(m);
                 continue;
             }
-            legal++;
+            
 
+            legal++;
             bool givesCheck = board.isCheck(board.sideToMove());
+
+            if(quiet){
+                quietMoves++;
+                //late move pruning / futility pruning
+                if(ply > 0 && !pvNode && !inCheck && !givesCheck && legal > 1 && alpha > -MATE + 1000){
+                    bool lmp = depth <= 3 && quietMoves > 3 + depth * depth;
+                    bool fp = depth <= 2 && staticEval + 120 * depth <= alpha;
+                    if(lmp || fp){
+                        board.unmakeMove(m);
+                        continue;
+                    }
+                }
+            }
+            
+
             int score;
             int newDepth = depth - 1;
 
@@ -237,9 +279,10 @@ namespace search {
             if (info.stopped) { return 0;}
             
             if(score >= beta){
-                if(!(m.flag & CAPTURE) && !(m.flag & PROMOTION)){
+                if(quiet){
                     if(ply < MAX_PLY) storeKiller(info, ply, m);
                     updateHistory(info, m, us, depth);
+                    applyHistoryMalus(info, moves, i, depth, us);
                 }
                 table.push({board.hashKey(), m, scoreToTT(beta, ply), depth, LOWER}, board.hashKey());
                 return beta;
@@ -254,7 +297,7 @@ namespace search {
 
         }
         if(legal == 0)
-            return board.isCheck(board.sideToMove()) ? -MATE + ply : 0;
+            return inCheck ? -MATE + ply : 0;
         const uint64_t key = board.hashKey();
         Bound bound = alpha > oldAlpha ? EXACT : UPPER;
 
@@ -263,13 +306,18 @@ namespace search {
         return alpha;
     }
 
-    Move search(Board& board, int timeLimitMs, int maxDepth, TranspositionTable& table, uint64_t* nodesOut){
+    Move search(Board& board, int softMs, int hardMs, int maxDepth, TranspositionTable& table, uint64_t* nodesOut){
         SearchInfo info;
         info.start = std::chrono::steady_clock::now();
-        info.timeLimitMs = timeLimitMs;
+        info.timeLimitMs = hardMs;
 
         Move best{};
         for(int i = 1; i <= maxDepth; ++i){
+            auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now() - info.start).count();
+
+            if(info.canStop && softMs > 0 && elapsed > softMs / 2) break;
+            
             int score = negamax(board, i, -INF, INF, 0, info, table);
             if(info.stopped) {if(i > 1) best = info.bestMove; break;}
 
