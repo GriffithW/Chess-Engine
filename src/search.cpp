@@ -219,14 +219,19 @@ namespace search {
         return alpha;
     }
 
-
-    int negamax(Board& board, int depth, int alpha, int beta, int ply, SearchInfo& info, TranspositionTable& table, bool allowNull){
+        template<bool DATAGEN>
+    int negamaxImpl(Board& board, int depth, int alpha, int beta, int ply, SearchInfo& info, TranspositionTable& table, bool allowNull){
         
         if ((info.nodes & 2047) == 0) checkTime(info);   
         if (info.stopped) return 0;
         if(ply > 0 && (board.isRepetition() || board.isFiftyMoves())) return 0;
         if(ply >= MAX_PLY - 1) return evaluate::evaluate(board);
 
+        if constexpr (DATAGEN){
+            if(info.maxNodes <= info.nodes){
+                info.stopped = true;
+                return 0;
+        }}
         bool inCheck = board.isCheck(board.sideToMove());
         
         //check extension
@@ -278,9 +283,14 @@ namespace search {
                 && board.hasNonPawnMaterial(us) && !inCheck && staticEval >= beta){
             info.stackPiece[ply] = -1;
             NullUndo undo = board.makeNullMove();
-            int score = -negamax(board, depth - 3, -beta, -beta + 1, ply + 1, info, table, false);
+            int score = -negamaxImpl<DATAGEN>(board, depth - 3, -beta, -beta + 1, ply + 1, info, table, false);
             board.unmakeNullMove(undo);
             if(info.stopped) return 0;
+            if constexpr (DATAGEN){
+                if(info.maxNodes <= info.nodes){
+                    info.stopped = true;
+                    return 0;
+            }}
             if(score >= beta) return beta;
         }
 
@@ -344,7 +354,7 @@ namespace search {
             int newDepth = depth - 1;
 
             if(legal == 1){
-                score = -negamax(board, newDepth, -beta, -alpha, ply + 1, info, table);
+                score = -negamaxImpl<DATAGEN>(board, newDepth, -beta, -alpha, ply + 1, info, table);
             }else{
                 
 
@@ -356,18 +366,22 @@ namespace search {
                     R = std::clamp(R, 0, newDepth - 1);
                 }
 
-                score = -negamax(board, newDepth - R, -alpha - 1, -alpha, ply + 1, info, table);
+                score = -negamaxImpl<DATAGEN>(board, newDepth - R, -alpha - 1, -alpha, ply + 1, info, table);
 
                 if( score > alpha && R > 0)
-                    score = -negamax(board, newDepth, -alpha - 1, -alpha, ply + 1, info, table);
+                    score = -negamaxImpl<DATAGEN>(board, newDepth, -alpha - 1, -alpha, ply + 1, info, table);
 
                 if(score > alpha && score < beta)
-                    score = -negamax(board, newDepth, -beta, -alpha, ply + 1, info, table);
+                    score = -negamaxImpl<DATAGEN>(board, newDepth, -beta, -alpha, ply + 1, info, table);
             }
             
             board.unmakeMove(m);
             if (info.stopped) { return 0;}
-            
+            if constexpr (DATAGEN){
+                if(info.maxNodes <= info.nodes){
+                    info.stopped = true;
+                    return 0;
+            }}
             if(score >= beta){
                 if(quiet){
                     if(ply < MAX_PLY) storeKiller(info, ply, m);
@@ -405,12 +419,15 @@ namespace search {
 
         return alpha;
     }
-
-    Move search(Board& board, int softMs, int hardMs, int maxDepth, TranspositionTable& table, uint64_t* nodesOut){
+        template<bool DATAGEN>
+    Move searchImpl(Board& board, int softMs, int hardMs, int maxDepth, TranspositionTable& table, uint64_t* nodesOut, int maxNodes, int* evalOut){
         SearchInfo info;
         info.start = std::chrono::steady_clock::now();
         info.timeLimitMs = hardMs;
-
+        if constexpr (DATAGEN){
+            info.maxNodes = maxNodes;
+        }
+        int lastScore = 0;
         Move best{};
         for(int i = 1; i <= maxDepth; ++i){
             auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -418,16 +435,26 @@ namespace search {
 
             if(info.canStop && softMs > 0 && elapsed > softMs / 2) break;
 
-            int score = negamax(board, i, -INF, INF, 0, info, table);
+            int score = negamaxImpl<DATAGEN>(board, i, -INF, INF, 0, info, table);
             if(info.stopped) {if(i > 1) best = info.bestMove; break;}
 
             best = info.bestMove;
             info.canStop = true;
-
-            std::cout << "info depth " << i << " score " << scoreToUci(score) << " nodes " << info.nodes << " pv " 
+            lastScore = score;
+            if constexpr (!DATAGEN){
+                std::cout << "info depth " << i << " score " << scoreToUci(score) << " nodes " << info.nodes << " pv " 
                             << moveToString(best) << std::endl;
+            }
         }
         if(nodesOut) *nodesOut = info.nodes;
+        if constexpr (DATAGEN){
+            *evalOut = lastScore;
+        }
         return best;
     }
+
+    template Move searchImpl<false>(Board&, int, int, int, TranspositionTable&, uint64_t*, int, int*);
+    template Move searchImpl<true>(Board&, int, int, int, TranspositionTable&, uint64_t*, int, int*);
+    template int negamaxImpl<false>(Board&, int, int, int, int, SearchInfo&, TranspositionTable&, bool);
+    template int negamaxImpl<true>(Board&, int, int, int, int, SearchInfo&, TranspositionTable&, bool);
 }

@@ -9,6 +9,7 @@
 #include <string>
 #include "search.h"
 #include "evaluate.h"
+#include "datagen.h"
 int nodes = 0;
 void testMakeUnmake(Board& board, int depth) {
     if (depth == 0) return;
@@ -140,6 +141,18 @@ int main(int argc, char* argv[]){
     board.loadBoardFromFEN("rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8");
     //board.print();
     attacks::init();
+
+    if(argc >= 4 && std::string(argv[1]) == "datagen"){
+        int games = std::stoi(argv[2]);
+        int id    = std::stoi(argv[3]);
+        std::string path = "data/gen_" + std::to_string(id) + ".txt";
+        uint64_t seed = std::chrono::steady_clock::now().time_since_epoch().count() ^ (id * 0x9E3779B97F4A7C15ull);
+        Datagen dg;
+        dg.genData(games, path, seed);
+        return 0;
+    }
+
+    
     if (argc > 1 && std::string(argv[1]) == "bench") {
         int depth = argc > 2 ? std::atoi(argv[2]) : 8;
         bench(depth > 0 ? depth : 8);
@@ -179,7 +192,7 @@ int main(int argc, char* argv[]){
 
 // @echo off
 // "C:\Program Files (x86)\Cute Chess\cutechess-cli.exe" ^
-//   -engine name=new  cmd=versions\engine_v8.exe ^
+//   -engine name=new  cmd=versions\engine_v9.exe ^
 //   -engine name=sf2600 cmd=versions\stockfish.exe option.UCI_LimitStrength=true option.UCI_Elo=2600 ^
 //   -each proto=uci tc=8+0.08 option.Hash=32 "option.Move Overhead=50" ^
 //   -openings file=C:\Users\Gargl\workspace\engines\books\8moves_v3.pgn format=pgn order=random ^

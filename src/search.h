@@ -6,6 +6,7 @@
 #include "evaluate.h"
 #include "transpositiontable.h"
 #include <cmath>
+#include <climits>
 
 namespace search {
 
@@ -23,14 +24,26 @@ namespace search {
         int evalStack[MAX_PLY + 4];
         int stackPiece[MAX_PLY + 4];
         int stackTo[MAX_PLY + 4];
+        int maxNodes = 0;
     };
     void initLMR();
     void checkTime(SearchInfo& info);
     void clearHistory();
-    int negamax(Board& board, int depth, int alpha, int beta, int ply, SearchInfo& info, TranspositionTable& table, bool allowNull = true);
 
+    template <bool DATAGEN>
+    int negamaxImpl(Board& board, int depth, int alpha, int beta, int ply, SearchInfo& info, TranspositionTable& table, bool allowNull = true);
+
+    inline int negamax(Board& board, int depth, int alpha, int beta, int ply, SearchInfo& info, TranspositionTable& table, bool allowNull = true){
+        return negamaxImpl<false>(board, depth, alpha, beta, ply, info, table, allowNull);
+    }
     int quiescence(Board& board, int alpha, int beta, int ply, SearchInfo& info);
 
     int qsearchScore(Board& board);
-    Move search(Board& board, int softMs, int hardMs, int depth, TranspositionTable& table, uint64_t* nodesOut = nullptr);
+
+    template<bool DATAGEN>
+    Move searchImpl(Board& board, int softMs, int hardMs, int depth, TranspositionTable& table, uint64_t* nodesOut = nullptr, int maxNodes = 0, int* evalOut = nullptr);
+
+    inline Move search(Board& board, int softMs, int hardMs, int depth, TranspositionTable& table, uint64_t* nodesOut = nullptr){
+        return searchImpl<false>(board, softMs, hardMs, depth, table, nodesOut , INT_MAX, nullptr);
+    }
 }
