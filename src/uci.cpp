@@ -89,7 +89,7 @@ namespace uci{
     }
 
     void uciLoop(){
-        Board board;
+        Board board;                                            
         board.loadBoardFromFEN(START_FEN);
         tt.resize(16);
         std::string line;
@@ -104,6 +104,19 @@ namespace uci{
                           << "id author Griffith\n"
                           << "option name Hash type spin default 16 min 1 max 4096\n"
                           << "option name Move Overhead type spin default 100 min 0 max 5000\n"
+                          << "option name RfpMargin type spin default 75 min 20 max 200\n"
+                          << "option name FutilityMargin type spin default 120 min 50 max 250\n"
+                          << "option name SeeQuietMargin type spin default 50 min 15 max 120\n"
+                          << "option name SeeCaptureMargin type spin default 20 min 5 max 60\n"
+                          << "option name LmrBase type spin default 75 min 25 max 150\n"
+                          << "option name LmrDivisor type spin default 225 min 150 max 350\n"
+                          << "option name LmpBase type spin default 3 min 1 max 8\n"
+                          << "option name NullMoveReduction type spin default 3 min 2 max 5\n"
+                          << "option name HistMult type spin default 150 min 100 max 200\n"
+                          << "option name HistOffset type spin default 50 min 20 max 100\n"
+                          << "option name HistMax type spin default 1500 min 1200 max 1800\n"
+                          << "option name AspirationWindow type spin default 25 min 10 max 150\n"
+                          << "option name DeltaMargin type spin default 300 min 50 max 800\n"
                           << "uciok" << std::endl;
             }
             else if(cmd == "isready") std::cout << "readyok" <<std::endl;
@@ -120,7 +133,19 @@ namespace uci{
 
                 if(name == "Hash"){tt.resize(std::clamp(std::stoi(value), 1, 4096)); mb = std::stoi(value);}
                 else if (name == "Move Overhead") moveOverhead = std::stoi(value);
-
+                else if (name == "RfpMargin") search::params.rfpMargin = std::stoi(value);
+                else if (name == "FutilityMargin") search::params.futilityMargin = std::stoi(value);
+                else if (name == "SeeQuietMargin") search::params.seeQuietMargin = std::stoi(value);
+                else if (name == "SeeCaptureMargin") search::params.seeCaptureMargin = std::stoi(value);
+                else if (name == "LmrBase") {search::params.lmrBase = std::stoi(value); search::initLMR();}
+                else if (name == "LmrDivisor") {search::params.lmrDivisor = std::stoi(value); search::initLMR();}
+                else if (name == "LmpBase") search::params.lmpBase = std::stoi(value); 
+                else if (name == "NullMoveReduction") search::params.nullMoveReduction = std::stoi(value);
+                else if (name == "HistMult") search::params.histMult = std::stoi(value);
+                else if (name == "HistOffset") search::params.histOffset = std::stoi(value);
+                else if (name == "HistMax") search::params.histMax = std::stoi(value);
+                else if (name == "AspirationWindow") search::params.aspirationWindow = std::stoi(value);
+                else if (name == "DeltaMargin") search::params.deltaMargin = std::stoi(value);
                 }
             else if(cmd == "quit") break;
             

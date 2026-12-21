@@ -18,7 +18,7 @@ namespace search {
     void initLMR(){
         for(int d = 1; d < 64; d++){
             for(int m = 1; m < 256; m++){
-                LMR_TABLE[d][m] = static_cast<int>(0.75 + std::log(d) * std::log(m) / 2.25);
+                LMR_TABLE[d][m] = static_cast<int>(params.lmrBase / 100.0 + std::log(d) * std::log(m) / (params.lmrDivisor / 100.0));
             }
         }
     }
@@ -127,9 +127,14 @@ namespace search {
         Bitboard fromBB = intToBitPos(m.from);
 
         if(m.flag & CASTLE){
-            Board copy = board;
-            copy.makeMove(m);
-            return copy.isCheck(them);
+            bool queenside = m.to % 8 == 2;
+            int rookFrom = queenside ? m.to - 2 : m.to + 1;
+            int rookTo   = queenside ? m.to + 1 : m.to - 1;
+
+            Bitboard occ = board.occupied();
+            occ ^= fromBB | intToBitPos(rookFrom);             
+            occ |= intToBitPos(m.to) | intToBitPos(rookTo);
+            return attacks::rook(occ, rookTo) & kingBB;
         }
         
         Bitboard occ = (board.occupied() ^ fromBB | intToBitPos(m.to));
@@ -171,12 +176,14 @@ namespace search {
         info.nodes++;
         bool inCheck = board.isCheck(board.sideToMove());
 
+        int standpat;
         if(!inCheck){
-            int standpat = evaluate::evaluate(board);
+            standpat = board.nnueEval();
             if(standpat >= beta)
                 return beta;
             if(standpat > alpha)
                 alpha = standpat;
+            
         }
 
         MoveList moves;
@@ -194,7 +201,10 @@ namespace search {
             Move m = moves[i];
 
             if(!inCheck && board.see(m) < 0) continue;
-
+            
+            int victim = m.flag & EN_PASSANT ? PAWN : board.pieceAt(m.to);
+            if(!inCheck && (m.flag & CAPTURE) &&  !(m.flag & PROMOTION) && standpat + PIECE_VALUES[victim] + params.deltaMargin < alpha)
+                continue;
             int mover = board.sideToMove();
             board.makeMove(m);
             if(board.isCheck(mover)){
@@ -225,7 +235,7 @@ namespace search {
         if ((info.nodes & 2047) == 0) checkTime(info);   
         if (info.stopped) return 0;
         if(ply > 0 && (board.isRepetition() || board.isFiftyMoves())) return 0;
-        if(ply >= MAX_PLY - 1) return evaluate::evaluate(board);
+        if(ply >= MAX_PLY - 1) return board.nnueEval();
 
         if constexpr (DATAGEN){
             if(info.maxNodes <= info.nodes){
@@ -260,7 +270,7 @@ namespace search {
         }
         
         info.nodes++;
-        int staticEval = inCheck ? NO_EVAL : evaluate::evaluate(board);
+        int staticEval = inCheck ? NO_EVAL : board.nnueEval();
         info.evalStack[ply] = staticEval;
 
         //improving heuristic for pruning non improving lines
@@ -270,9 +280,9 @@ namespace search {
 
 
         //reverse futility pruning
-        int margin = 75;
+        
         bool pvNode = beta - alpha > 1;
-        if(!pvNode && ply > 0 && depth <= 8 && !inCheck && std::abs(beta) < MATE - 1000 && staticEval - margin * (depth - improving) >= beta){
+        if(!pvNode && ply > 0 && depth <= 8 && !inCheck && std::abs(beta) < MATE - 1000 && staticEval - params.rfpMargin * (depth - improving) >= beta){
             return beta;
         }
 
@@ -283,7 +293,7 @@ namespace search {
                 && board.hasNonPawnMaterial(us) && !inCheck && staticEval >= beta){
             info.stackPiece[ply] = -1;
             NullUndo undo = board.makeNullMove();
-            int score = -negamaxImpl<DATAGEN>(board, depth - 3, -beta, -beta + 1, ply + 1, info, table, false);
+            int score = -negamaxImpl<DATAGEN>(board, depth - params.nullMoveReduction, -beta, -beta + 1, ply + 1, info, table, false);
             board.unmakeNullMove(undo);
             if(info.stopped) return 0;
             if constexpr (DATAGEN){
@@ -320,7 +330,7 @@ namespace search {
             info.stackTo[ply] = m.to;
 
             //static exchange evaluation pruning
-            int threshhold = quiet ? -50 * depth : -20 * depth * depth;
+            int threshhold = quiet ? -params.seeQuietMargin * depth : -params.seeCaptureMargin * depth * depth;
             if (legal > 0 && ply > 0 && !pvNode && alpha > -MATE + 1000 && depth <= 8 && !inCheck && board.see(m) < threshhold){
                     continue;
                 }
@@ -331,8 +341,8 @@ namespace search {
                 quietMoves++;
                 //late move pruning / futility pruning
                 if(ply > 0 && !pvNode && !inCheck && !givesCheck && legal > 1 && alpha > -MATE + 1000){
-                    bool lmp = depth <= 3 && quietMoves > (3 + depth * depth) / (improving ? 1  : 2);
-                    bool fp = depth <= 2 && staticEval + 120 * depth <= alpha;
+                    bool lmp = depth <= 3 && quietMoves > (params.lmpBase + depth * depth) / (improving ? 1  : 2);
+                    bool fp = depth <= 2 && staticEval + params.futilityMargin * depth <= alpha;
                     if(lmp || fp){
                         continue;
                     }
@@ -383,9 +393,12 @@ namespace search {
                     return 0;
             }}
             if(score >= beta){
+                if(ply == 0){
+                    info.bestMove = m;
+                }
                 if(quiet){
                     if(ply < MAX_PLY) storeKiller(info, ply, m);
-                    int bonus = depth * depth;
+                    int bonus = std::min(params.histMult * depth - params.histOffset, params.histMax);
                     int prev1Piece = (ply >= 1) ? info.stackPiece[ply - 1] : -1;   
                     int prev1To    = (ply >= 1) ? info.stackTo[ply - 1]    : 0;
                     int prev2Piece = (ply >= 2) ? info.stackPiece[ply - 2] : -1;   
@@ -434,8 +447,19 @@ namespace search {
             std::chrono::steady_clock::now() - info.start).count();
 
             if(info.canStop && softMs > 0 && elapsed > softMs / 2) break;
-
-            int score = negamaxImpl<DATAGEN>(board, i, -INF, INF, 0, info, table);
+            int delta = params.aspirationWindow;
+            int alpha = i == 1 ? -INF : lastScore - params.aspirationWindow;
+            int beta = i == 1 ? INF : lastScore + params.aspirationWindow;
+            int score;
+            while(true){
+                score = negamaxImpl<DATAGEN>(board, i, alpha, beta, 0, info, table);
+                if(info.stopped) break;
+                delta *= 2;
+                if(score <= alpha && alpha > -INF) alpha = delta > 1000 ? -INF : score - delta;
+                else if(score >= beta ) beta = delta > 1000 ? INF : score + delta;
+                else break;
+            }
+            
             if(info.stopped) {if(i > 1) best = info.bestMove; break;}
 
             best = info.bestMove;

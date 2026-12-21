@@ -4,7 +4,7 @@
 #include "types.h"
 #include "bitboard.h"
 #include <random>
-
+#include "nnue.h"
 
 struct UndoInfo {
     int captured;      
@@ -68,6 +68,8 @@ public:
     void zobristHashInit();
 
     Bitboard attackersTo(int sq, Bitboard occ) const;
+    void refreshAccumulator();
+    int nnueEval() const;
 private:
 
     #ifndef NDEBUG
@@ -77,6 +79,8 @@ private:
     #endif
 
     
+    std::vector<nnue::Accumulator> accStack;
+    bool updateNNUE = true;
 
     uint64_t hash = 0;
     int pieceOn[64];
@@ -101,6 +105,7 @@ private:
         setBit(bitboards[color], pos);
         pieceOn[pos] = type;
         hash ^= PIECE_KEYS[color - WHITE][type][pos];
+        if(updateNNUE) nnue::add(accStack.back(), color, type, pos);
     }
 
     void removePiece(int type, int color, int pos){
@@ -119,6 +124,7 @@ private:
         clearBit(bitboards[type], pos);
         clearBit(bitboards[color], pos);
         pieceOn[pos] = NO_PIECE;
+        if(updateNNUE) nnue::sub(accStack.back(), color, type, pos);
     }
 
     void movePiece(int type, int color, int from, int to){

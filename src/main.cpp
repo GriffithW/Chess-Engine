@@ -133,6 +133,7 @@ int main(int argc, char* argv[]){
     #endif
     evaluate::initPassedMasks();
     search::initLMR();
+    nnue::loadEmbedded();
     //auto start = std::chrono::steady_clock::now();
     Board board;
     //"rnbqkbnr/pppprrpp/8/8/8/8/PPPP4/RNBQK2R w - - 0 1"
@@ -179,8 +180,8 @@ int main(int argc, char* argv[]){
 
 // @echo off
 // "C:\Program Files (x86)\Cute Chess\cutechess-cli.exe" ^
-//   -engine name=new  cmd=versions\engine_v9.exe ^
-//   -engine name=base cmd=versions\engine_v8.exe ^
+//   -engine name=new  cmd=versions\engine_v10.exe ^
+//   -engine name=base cmd=versions\engine_v9.exe ^
 //   -each proto=uci tc=8+0.08 option.Hash=32 "option.Move Overhead=50" ^
 //   -openings file=C:\Users\Gargl\workspace\engines\books\8moves_v3.pgn format=pgn order=random ^
 //   -repeat -games 2 -rounds 20000 ^
@@ -192,8 +193,8 @@ int main(int argc, char* argv[]){
 
 // @echo off
 // "C:\Program Files (x86)\Cute Chess\cutechess-cli.exe" ^
-//   -engine name=new  cmd=versions\engine_v9.exe ^
-//   -engine name=sf2600 cmd=versions\stockfish.exe option.UCI_LimitStrength=true option.UCI_Elo=2600 ^
+//   -engine name=new  cmd=versions\engine_v10.exe ^
+//   -engine name=sf2750 cmd=versions\stockfish.exe option.UCI_LimitStrength=true option.UCI_Elo=2750 ^
 //   -each proto=uci tc=8+0.08 option.Hash=32 "option.Move Overhead=50" ^
 //   -openings file=C:\Users\Gargl\workspace\engines\books\8moves_v3.pgn format=pgn order=random ^
 //   -repeat -games 2 -rounds 20000 ^
@@ -219,3 +220,10 @@ int main(int argc, char* argv[]){
 //    "Win: Black mates": 64
 //    "Win: White mates": 64
 // Player: sf2600
+
+
+// cp "C:/Users/Gargl/AppData/Local/Temp/claude/s/911831990668/scratchpad/fix.awk" tools/fix_data.awk
+// cat data/gen_*.txt | tr -d '\r' | awk -f tools/fix_data.awk > data/all.txt
+
+
+//-march=native

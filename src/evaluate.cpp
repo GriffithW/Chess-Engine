@@ -4,7 +4,7 @@
 #include "weights.h"
 #include "bitboard.h"
 namespace evaluate{
-    constexpr int PIECE_VALUES[6] = { 100, 320, 330, 500, 900, 0};
+    
 
                     //half open, fully open
     //rook open file: {20, 10},  {40, 15}

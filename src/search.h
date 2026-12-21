@@ -26,6 +26,24 @@ namespace search {
         int stackTo[MAX_PLY + 4];
         int maxNodes = 0;
     };
+
+    struct SearchParams {
+        int rfpMargin = 75;
+        int futilityMargin = 120;
+        int seeQuietMargin = 50;
+        int seeCaptureMargin = 20;
+        int lmrBase = 75;
+        int lmrDivisor = 225;
+        int lmpBase = 3;
+        int nullMoveReduction = 3;
+        int histMult = 150;
+        int histOffset = 50;
+        int histMax = 1500;
+        int aspirationWindow = 25;
+        int deltaMargin = 300;
+    };
+
+    inline SearchParams params;
     void initLMR();
     void checkTime(SearchInfo& info);
     void clearHistory();

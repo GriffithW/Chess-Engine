@@ -32,7 +32,7 @@ constexpr std::string moveToString(Move m) {
         s += "nbrq"[m.promotion - KNIGHT];
     return s;
     }
-
+constexpr int PIECE_VALUES[6] = { 100, 320, 330, 500, 900, 0};
 constexpr Bitboard RANK_1 = 0xFF00000000000000ULL;
 constexpr Bitboard RANK_3 = 0x0000FF0000000000ULL;
 constexpr Bitboard RANK_6 = 0x0000000000FF0000ULL;

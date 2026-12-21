@@ -9,6 +9,7 @@
 #include <array>
 #include "attacks.h"
 #include <random>
+#include "evaluate.h"
 
 constexpr std::string_view PIECES = "pnbrqk";
 
@@ -67,7 +68,7 @@ int Board::see(Move m) const {
 
     Bitboard occ = intToBitPos(from) ^ occupied();
     if (m.flag & EN_PASSANT)
-        occ ^= intToBitPos(from + (sideToMove() == WHITE ? 8 : -8));
+        occ ^= intToBitPos(to + (sideToMove() == WHITE ? 8 : -8));
 
     int attackerType = pieceAt(from);
     int side = (sideToMove() == WHITE) ? BLACK : WHITE;
@@ -143,9 +144,29 @@ void Board::zobristHashInit(){
         for(auto& key : EP_KEYS) key = rng();
         for(auto& key : CASTLE_KEYS) key = rng();
     }
+void Board::refreshAccumulator(){
+    nnue:: Accumulator acc;
+    for(int p = 0; p < 2; p++){
+        std::copy(std::begin(nnue::net.ftBias), std::end(nnue::net.ftBias), acc.v[p]);
+    }
 
+    for(int color : {WHITE, BLACK}){
+        for(int type = PAWN; type <= KING; type++){
+            Bitboard bb = getPieceType(type, color);
+            while(bb){
+                int sq = getLSB(bb);
+                clearBit(bb, sq);
+                nnue::add(acc, color, type, sq);
+            }
+        }
+    }
+    accStack.clear();
+    accStack.push_back(acc);
+}
 bool Board::loadBoardFromFEN(const std::string& fen){
+    accStack.assign(1, nnue::Accumulator{});
     hashHistory.clear();
+    history.clear();
     zobristHashInit();
     std::istringstream ss(fen);
     std::string positions, sidesTurn, castleRights, ep;
@@ -199,15 +220,20 @@ bool Board::loadBoardFromFEN(const std::string& fen){
     if(stm == BLACK)
         hash ^= SIDE_KEY;
 
+    refreshAccumulator();
     return true;
 }
-
+int Board::nnueEval() const{
+    if(evaluate::insufficientMaterial(*this)) return 0;
+    return nnue::evaluate(accStack.back(), sideToMove());
+}
 NullUndo Board::makeNullMove(){
     NullUndo undo{ epSquare, halfmoveClock };
     hashHistory.push_back(hash);
     stm = stm == WHITE ? BLACK : WHITE; hash ^= SIDE_KEY; 
     if(epSquare != -1){ hash ^= EP_KEYS[epSquare % 8]; epSquare = -1; }
     halfmoveClock = 0;
+    accStack.push_back(accStack.back());
     return undo; 
 }
 
@@ -217,6 +243,7 @@ void Board::unmakeNullMove(const NullUndo& undo){
     halfmoveClock = undo.halfmoveClock;
     hash = hashHistory.back();
     hashHistory.pop_back();
+    accStack.pop_back();
 }
 
 uint64_t Board::computeHash(){
@@ -307,6 +334,7 @@ void Board::makeMove(Move move){
     debugMove = move;
     debugWhere = "makeMove";
     #endif
+    accStack.push_back(accStack.back());
     int us = stm;
     int them = us == WHITE ? BLACK : WHITE;
     hashHistory.push_back(hash);
@@ -362,6 +390,8 @@ void Board::unmakeMove(Move move){
     debugMove = move;
     debugWhere = "unmakeMove";
     #endif
+    accStack.pop_back();
+    updateNNUE = false;
     int us = stm;
     int them = us == WHITE ? BLACK : WHITE;
     stm = them;
@@ -398,7 +428,7 @@ void Board::unmakeMove(Move move){
     castling = info.castling;
     epSquare = info.epSquare;
     hash = info.hash;
-    
+    updateNNUE = true;
 }
 
 

@@ -15,6 +15,6 @@ namespace evaluate{
     int evaluateImpl(const Board& board, Trace* t);
 
     inline int evaluate(const Board& board){return evaluateImpl<false>(board, nullptr);};
-    
+    bool insufficientMaterial(const Board& board);
     void initPassedMasks();
 }

@@ -10,7 +10,7 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 
 add_library(engine_core STATIC src/board.cpp src/movegen.cpp
-  src/attacks.cpp src/uci.cpp src/search.cpp src/evaluate.cpp src/transpositiontable.cpp src/datagen.cpp)
+  src/attacks.cpp src/uci.cpp src/search.cpp src/evaluate.cpp src/transpositiontable.cpp src/datagen.cpp src/nnue.cpp)
 target_include_directories(engine_core PUBLIC src)
 
 
