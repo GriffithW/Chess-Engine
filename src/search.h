@@ -11,7 +11,7 @@
 namespace search {
 
     constexpr int NO_EVAL = -1'000'000;
-    constexpr int MAX_PLY = 128;
+    
     struct SearchInfo{
         uint64_t nodes = 0;
         bool stopped = false;

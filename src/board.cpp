@@ -146,6 +146,7 @@ void Board::zobristHashInit(){
     }
 void Board::refreshAccumulator(){
     nnue:: Accumulator acc;
+    accTop = 0;
     for(int p = 0; p < 2; p++){
         std::copy(std::begin(nnue::net.ftBias), std::end(nnue::net.ftBias), acc.v[p]);
     }
@@ -160,11 +161,11 @@ void Board::refreshAccumulator(){
             }
         }
     }
-    accStack.clear();
-    accStack.push_back(acc);
+    accStack[accTop] = acc;
 }
 bool Board::loadBoardFromFEN(const std::string& fen){
-    accStack.assign(1, nnue::Accumulator{});
+    accTop = 0;
+    refreshAccumulator();
     hashHistory.clear();
     history.clear();
     zobristHashInit();
@@ -195,7 +196,7 @@ bool Board::loadBoardFromFEN(const std::string& fen){
             if(!info) return false;
 
             int pos = (7 - rank) * 8 + file;
-            putPiece(info->type, info->color, pos);
+            putPieceLoad(info->type, info->color, pos);
             file++;
         }
     }
@@ -225,7 +226,7 @@ bool Board::loadBoardFromFEN(const std::string& fen){
 }
 int Board::nnueEval() const{
     if(evaluate::insufficientMaterial(*this)) return 0;
-    return nnue::evaluate(accStack.back(), sideToMove());
+    return nnue::evaluate(accStack[accTop], sideToMove());
 }
 NullUndo Board::makeNullMove(){
     NullUndo undo{ epSquare, halfmoveClock };
@@ -233,7 +234,6 @@ NullUndo Board::makeNullMove(){
     stm = stm == WHITE ? BLACK : WHITE; hash ^= SIDE_KEY; 
     if(epSquare != -1){ hash ^= EP_KEYS[epSquare % 8]; epSquare = -1; }
     halfmoveClock = 0;
-    accStack.push_back(accStack.back());
     return undo; 
 }
 
@@ -243,7 +243,6 @@ void Board::unmakeNullMove(const NullUndo& undo){
     halfmoveClock = undo.halfmoveClock;
     hash = hashHistory.back();
     hashHistory.pop_back();
-    accStack.pop_back();
 }
 
 uint64_t Board::computeHash(){
@@ -334,7 +333,13 @@ void Board::makeMove(Move move){
     debugMove = move;
     debugWhere = "makeMove";
     #endif
-    accStack.push_back(accStack.back());
+
+    #if defined(__AVX2__)
+        delta.clear();
+    #else
+    accStack[accTop + 1] = accStack[accTop];
+    accTop++;
+    #endif
     int us = stm;
     int them = us == WHITE ? BLACK : WHITE;
     hashHistory.push_back(hash);
@@ -383,6 +388,10 @@ void Board::makeMove(Move move){
     fullmoveNumber = stm == BLACK ? fullmoveNumber + 1 : fullmoveNumber;
     hash ^= SIDE_KEY;
     stm = them;
+    #if defined (__AVX2__)
+        nnue::apply(accStack[accTop], accStack[accTop + 1], delta);
+        accTop++;
+    #endif
 }
 
 void Board::unmakeMove(Move move){
@@ -390,7 +399,7 @@ void Board::unmakeMove(Move move){
     debugMove = move;
     debugWhere = "unmakeMove";
     #endif
-    accStack.pop_back();
+    accTop--;
     updateNNUE = false;
     int us = stm;
     int them = us == WHITE ? BLACK : WHITE;

@@ -14,7 +14,7 @@ enum Direction { NORTH, SOUTH, EAST, WEST, NORTHEAST, NORTHWEST, SOUTHEAST, SOUT
 enum MoveFlag{ QUIET = 0, CAPTURE = 1, DOUBLE_PUSH = 2, EN_PASSANT = 4, CASTLE = 8, PROMOTION = 16};
 
 enum GenType { ALL_MOVES, CAPTURES_ONLY };
-
+constexpr int MAX_PLY = 128;
 constexpr int NO_PIECE = -1;
 
 struct Move {

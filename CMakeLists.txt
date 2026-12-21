@@ -11,7 +11,12 @@ endif()
 
 add_library(engine_core STATIC src/board.cpp src/movegen.cpp
   src/attacks.cpp src/uci.cpp src/search.cpp src/evaluate.cpp src/transpositiontable.cpp src/datagen.cpp src/nnue.cpp)
+option(NATIVE "Optimize for this PC's CPU" ON)
+if(NATIVE AND NOT MSVC)
+  target_compile_options(engine_core PUBLIC -march=native)
+endif()
 target_include_directories(engine_core PUBLIC src)
+
 
 
 add_executable(engine src/main.cpp)

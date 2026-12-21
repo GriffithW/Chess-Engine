@@ -23,9 +23,10 @@ struct NullUndo {
 class Board { 
 
 public:
+    static constexpr int ACC_CAPACITY = 1024 + MAX_PLY;
     void makeMove(Move m);
     void unmakeMove(Move m);
-
+    Board() : accStack(ACC_CAPACITY){};
     std::string toFEN() const;
     int see(Move m) const;
     char charAt(int sq) const;
@@ -53,7 +54,13 @@ public:
     int castlingRights() const {return castling;}
     int pieceAt(int pos)const {return pieceOn[pos];}
 
-    bool operator==(const Board&) const = default;   // add inside the Board class
+    bool operator==(const Board& o) const {
+    return hash == o.hash && stm == o.stm && castling == o.castling && epSquare == o.epSquare
+        && halfmoveClock == o.halfmoveClock && fullmoveNumber == o.fullmoveNumber
+        && std::equal(pieceOn, pieceOn + 64, o.pieceOn)
+        && std::equal(bitboards, bitboards + 8, o.bitboards)
+        && accStack[accTop] == o.accStack[o.accTop];
+}
 
     uint64_t hashKey() const {return hash;}
 
@@ -80,6 +87,8 @@ private:
 
     
     std::vector<nnue::Accumulator> accStack;
+    int accTop = 0;
+    nnue::Delta delta;
     bool updateNNUE = true;
 
     uint64_t hash = 0;
@@ -105,7 +114,31 @@ private:
         setBit(bitboards[color], pos);
         pieceOn[pos] = type;
         hash ^= PIECE_KEYS[color - WHITE][type][pos];
-        if(updateNNUE) nnue::add(accStack.back(), color, type, pos);
+        #if defined(__AVX2__)
+        if(updateNNUE) delta.addPiece(color, type, pos);
+
+        #else
+            if(updateNNUE) nnue::add(accStack[accTop], color, type, pos);
+        #endif
+    }
+
+    void putPieceLoad(int type, int color, int pos){
+        setBit(bitboards[type], pos);
+        setBit(bitboards[color], pos);
+        pieceOn[pos] = type;
+        hash ^= PIECE_KEYS[color - WHITE][type][pos];
+        if(updateNNUE) nnue::add(accStack[accTop], color, type, pos);
+        
+    }
+
+    void removePieceLoad(int type, int color, int pos){
+        hash ^= PIECE_KEYS[color - WHITE][type][pos];
+        clearBit(bitboards[type], pos);
+        clearBit(bitboards[color], pos);
+        pieceOn[pos] = NO_PIECE;
+
+        if(updateNNUE) nnue::sub(accStack[accTop], color, type, pos);
+        
     }
 
     void removePiece(int type, int color, int pos){
@@ -124,7 +157,12 @@ private:
         clearBit(bitboards[type], pos);
         clearBit(bitboards[color], pos);
         pieceOn[pos] = NO_PIECE;
-        if(updateNNUE) nnue::sub(accStack.back(), color, type, pos);
+
+        #if defined(__AVX2__)
+            if(updateNNUE) delta.subPiece(color, type, pos);
+        #else
+        if(updateNNUE) nnue::sub(accStack[accTop], color, type, pos);
+        #endif
     }
 
     void movePiece(int type, int color, int from, int to){

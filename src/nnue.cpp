@@ -3,6 +3,8 @@
 #include <fstream>
 #include <random>
 #include <cstring>
+#include <immintrin.h>
+
 namespace nnue {
     Network net;
     namespace {
@@ -15,23 +17,94 @@ namespace nnue {
         }
         int rel = (color == perspective) ? 0 : 1;
         return rel * 384 + type * 64 + sq;
-    }
 
-    void add(Accumulator& acc, int color, int type, int sq){
-        for(int p : {WHITE, BLACK}) {
-            const int16_t* row = net.ftWeights[featureIndex(p, color,  type, sq)];
-            int16_t* a = acc.v[pIdx(p)];
-            for(int i = 0; i < H; i++) a[i] += row[i];
+    }
+#if defined(__AVX2__)
+
+    void addSub(const int16_t* parent, int16_t* child, const int16_t* addRow, const int16_t* subRow){
+        for(int i = 0; i < H; i += 16){
+            __m256i v = _mm256_load_si256(reinterpret_cast<const __m256i*>(parent + i));
+            v = _mm256_add_epi16(v, _mm256_load_si256(reinterpret_cast<const __m256i*>(addRow + i)));
+            v = _mm256_sub_epi16(v, _mm256_load_si256(reinterpret_cast<const __m256i*>(subRow + i)));
+            _mm256_store_si256(reinterpret_cast<__m256i*>(child + i), v);
         }
     }
 
-    void sub(Accumulator& acc, int color, int type, int sq){
-        for(int p : {WHITE, BLACK}) {
-            const int16_t* row = net.ftWeights[featureIndex(p, color,  type, sq)];
-            int16_t* a = acc.v[pIdx(p)];
-            for(int i = 0; i < H; i++) a[i] -= row[i];
+    void addSubSub(const int16_t* parent, int16_t* child, const int16_t* addRow, const int16_t* subRow0, const int16_t* subRow1){
+        for(int i = 0; i < H; i += 16){
+            __m256i v = _mm256_load_si256(reinterpret_cast<const __m256i*>(parent + i));
+            v = _mm256_add_epi16(v, _mm256_load_si256(reinterpret_cast<const __m256i*>(addRow + i)));
+            v = _mm256_sub_epi16(v, _mm256_load_si256(reinterpret_cast<const __m256i*>(subRow0 + i)));
+            v = _mm256_sub_epi16(v, _mm256_load_si256(reinterpret_cast<const __m256i*>(subRow1 + i)));
+            _mm256_store_si256(reinterpret_cast<__m256i*>(child + i), v);
         }
     }
+
+    void addAddSubSub(const int16_t* parent, int16_t* child, const int16_t* addRow0, const int16_t* addRow1, const int16_t* subRow0, const int16_t* subRow1){
+        for(int i = 0; i < H; i += 16){
+            __m256i v = _mm256_load_si256(reinterpret_cast<const __m256i*>(parent + i));
+            v = _mm256_add_epi16(v, _mm256_load_si256(reinterpret_cast<const __m256i*>(addRow0 + i)));
+            v = _mm256_add_epi16(v, _mm256_load_si256(reinterpret_cast<const __m256i*>(addRow1 + i)));
+            v = _mm256_sub_epi16(v, _mm256_load_si256(reinterpret_cast<const __m256i*>(subRow0 + i)));
+            v = _mm256_sub_epi16(v, _mm256_load_si256(reinterpret_cast<const __m256i*>(subRow1 + i)));
+            _mm256_store_si256(reinterpret_cast<__m256i*>(child + i), v);
+        }
+    }
+
+    
+    void apply(const Accumulator& parent, Accumulator& child, const Delta& d){
+        for(int p : { WHITE, BLACK}) {
+            int pi = pIdx(p);
+            const int16_t* in = parent.v[pi];
+            int16_t* out = child.v[pi];
+
+            auto row = [&](int c, int t, int s){
+                return net.ftWeights[featureIndex(p, c, t, s)];
+            };
+
+            if(d.addCount == 1 && d.subCount == 1){
+                addSub(in, out, row(d.addColor[0], d.addType[0], d.addSq[0]),
+                                row(d.subColor[0], d.subType[0], d.subSq[0]));
+            }
+            else if(d.addCount == 1 && d.subCount == 2){
+                addSubSub(in, out, row(d.addColor[0], d.addType[0], d.addSq[0]),
+                                    row(d.subColor[0], d.subType[0], d.subSq[0]),
+                                    row(d.subColor[1], d.subType[1], d.subSq[1]));
+            }
+            else{
+                addAddSubSub(in, out, row(d.addColor[0], d.addType[0], d.addSq[0]),
+                                    row(d.addColor[1], d.addType[1], d.addSq[1]),
+                                    row(d.subColor[0], d.subType[0], d.subSq[0]),
+                                    row(d.subColor[1], d.subType[1], d.subSq[1]));
+            }
+        }
+    }
+    int32_t screluDot(const int16_t* acc, const int16_t* weights){
+        const __m256i zero = _mm256_setzero_si256();
+        const __m256i qa = _mm256_set1_epi16(QA);
+        __m256i sum = _mm256_setzero_si256();
+        for(int i = 0; i < H; i += 16){
+            __m256i v = _mm256_load_si256(reinterpret_cast<const __m256i*>(acc + i));
+            v = _mm256_min_epi16(_mm256_max_epi16(v, zero), qa);
+            __m256i w = _mm256_load_si256(reinterpret_cast<const __m256i*>(weights + i));
+            __m256i vw = _mm256_mullo_epi16(v, w);
+            sum = _mm256_add_epi32(sum, _mm256_madd_epi16(vw, v));
+        }
+
+        __m128i s = _mm_add_epi32(_mm256_castsi256_si128(sum), _mm256_extracti128_si256(sum, 1));
+        s = _mm_add_epi32(s, _mm_unpackhi_epi64(s, s));
+        s = _mm_add_epi32(s, _mm_shuffle_epi32(s, 1));
+        return _mm_cvtsi128_si32(s);
+    }
+    int evaluate(const Accumulator& acc, int sideToMove){
+        const int16_t* us = acc.v[pIdx(sideToMove)];
+        const int16_t* them = acc.v[pIdx(sideToMove == WHITE ? BLACK : WHITE)];
+        int64_t sum = screluDot(us, net.outWeights) + screluDot(them, net.outWeights + H);
+        sum /= QA;
+        sum += net.outBias;
+        return static_cast<int>(sum * SCALE / (QA * QB));
+    }
+#else
 
     int evaluate(const Accumulator& acc, int sideToMove){
         const int16_t* us = acc.v[pIdx(sideToMove)];
@@ -49,6 +122,26 @@ namespace nnue {
         sum += net.outBias;
         return sum * SCALE / (QA * QB);
     }
+
+#endif
+
+
+void add(Accumulator& acc, int color, int type, int sq){
+        for(int p : {WHITE, BLACK}) {
+            const int16_t* row = net.ftWeights[featureIndex(p, color,  type, sq)];
+            int16_t* a = acc.v[pIdx(p)];
+            for(int i = 0; i < H; i++) a[i] += row[i];
+        }
+    }
+
+    void sub(Accumulator& acc, int color, int type, int sq){
+        for(int p : {WHITE, BLACK}) {
+            const int16_t* row = net.ftWeights[featureIndex(p, color,  type, sq)];
+            int16_t* a = acc.v[pIdx(p)];
+            for(int i = 0; i < H; i++) a[i] -= row[i];
+        }
+    }
+
 
     void initRandom(uint32_t seed){
         std::mt19937 rng(seed);

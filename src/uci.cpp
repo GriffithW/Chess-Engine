@@ -47,6 +47,7 @@ namespace uci{
                     if(!parseMove(board, moveStr, m)) break;
 
                     board.makeMove(m);
+                    board.refreshAccumulator();
                 }
             }
         }
