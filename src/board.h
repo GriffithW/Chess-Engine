@@ -12,6 +12,7 @@ struct UndoInfo {
     int epSquare;
     int halfmoveClock;
     uint64_t hash;
+    uint64_t pawnHash;
     bool operator==(const UndoInfo&) const = default;
 };
 
@@ -63,7 +64,7 @@ public:
 }
 
     uint64_t hashKey() const {return hash;}
-
+    uint64_t pawnKey() const {return pawnHash;}
     uint64_t computeHash();
     bool epCapturable(int sq, int by) const;
     bool isRepetition() const;
@@ -85,7 +86,7 @@ private:
     std::string debugFenBefore;
     #endif
 
-    
+    uint64_t pawnHash = 0;
     std::vector<nnue::Accumulator> accStack;
     int accTop = 0;
     nnue::Delta delta;
@@ -114,6 +115,7 @@ private:
         setBit(bitboards[color], pos);
         pieceOn[pos] = type;
         hash ^= PIECE_KEYS[color - WHITE][type][pos];
+        if(type == PAWN) pawnHash ^= PIECE_KEYS[color - WHITE][type][pos];
         #if defined(__AVX2__)
         if(updateNNUE) delta.addPiece(color, type, pos);
 
@@ -127,6 +129,7 @@ private:
         setBit(bitboards[color], pos);
         pieceOn[pos] = type;
         hash ^= PIECE_KEYS[color - WHITE][type][pos];
+        if(type == PAWN) pawnHash ^= PIECE_KEYS[color - WHITE][type][pos];
         if(updateNNUE) nnue::add(accStack[accTop], color, type, pos);
         
     }
@@ -157,7 +160,7 @@ private:
         clearBit(bitboards[type], pos);
         clearBit(bitboards[color], pos);
         pieceOn[pos] = NO_PIECE;
-
+        if(type == PAWN) pawnHash ^= PIECE_KEYS[color - WHITE][type][pos];
         #if defined(__AVX2__)
             if(updateNNUE) delta.subPiece(color, type, pos);
         #else

@@ -1,6 +1,7 @@
 
 #include "search.h"
 #include <cstring>
+#include <memory>
 
 constexpr int INF  = 1'000'000;
 
@@ -9,9 +10,30 @@ constexpr int INF  = 1'000'000;
 namespace search {
     namespace {
         int contHist[12][64][12][64];
+        constexpr int CORR_SIZE = 16384;
+        constexpr int CORR_GRAIN = 256;
+        constexpr int CORR_MAX = 64 * CORR_GRAIN;
+        int corrHist[2][CORR_SIZE];
+
+        int correctEval(const Board& board, int rawEval){
+            int c = (board.sideToMove() == WHITE) ? 0 : 1;
+            int corr = corrHist[c][board.pawnKey() & (CORR_SIZE - 1)];
+            return rawEval + corr / CORR_GRAIN;
+        }
+
+        void updateCorrection(const Board& board, int depth, int bestScore, int rawEval){
+            int c = (board.sideToMove() == WHITE) ? 0 : 1;
+            int& entry = corrHist[c][board.pawnKey() & (CORR_SIZE - 1)];
+
+            int diff = (bestScore - rawEval) * CORR_GRAIN;
+            int weight = std::min(depth + 1, 16);
+            entry = (entry * (256 - weight) + diff * weight) / 256;
+            entry = std::clamp(entry, -CORR_MAX, CORR_MAX);
+        }
     }
     void clearHistory(){
         std::memset(contHist, 0, sizeof(contHist));
+        std::memset(corrHist, 0, sizeof(corrHist));
     }
     int pieceIndex(int color, int type){ return (color == WHITE ? 0 : 6) + type;}
     int LMR_TABLE[64][256];
@@ -98,6 +120,14 @@ namespace search {
     return quietScore(board, m, info, prev1Piece, prev1To, prev2Piece, prev2To);
     }
 
+    std::string pvString(const SearchInfo& info){
+        std::string s;
+        for(int i = 0; i < info.pvLength[0]; i++){
+            if(i) s += ' ';
+            s += moveToString(info.pvTable[0][i]);
+        }
+        return s;
+    }
 
     void pickMove(MoveList& moves, int scores[], int start){
         int best = start;
@@ -178,7 +208,7 @@ namespace search {
 
         int standpat;
         if(!inCheck){
-            standpat = board.nnueEval();
+            standpat = correctEval(board, board.nnueEval());
             if(standpat >= beta)
                 return beta;
             if(standpat > alpha)
@@ -231,7 +261,7 @@ namespace search {
 
         template<bool DATAGEN>
     int negamaxImpl(Board& board, int depth, int alpha, int beta, int ply, SearchInfo& info, TranspositionTable& table, bool allowNull){
-        
+        info.pvLength[ply] = ply;
         if ((info.nodes & 2047) == 0) checkTime(info);   
         if (info.stopped) return 0;
         if(ply > 0 && (board.isRepetition() || board.isFiftyMoves())) return 0;
@@ -242,6 +272,9 @@ namespace search {
                 info.stopped = true;
                 return 0;
         }}
+
+        
+
         bool inCheck = board.isCheck(board.sideToMove());
         
         //check extension
@@ -270,7 +303,8 @@ namespace search {
         }
         
         info.nodes++;
-        int staticEval = inCheck ? NO_EVAL : board.nnueEval();
+        int rawEval = inCheck ? NO_EVAL : board.nnueEval();
+        int staticEval = inCheck ? NO_EVAL : correctEval(board, rawEval);
         info.evalStack[ply] = staticEval;
 
         //improving heuristic for pruning non improving lines
@@ -407,6 +441,8 @@ namespace search {
                     for(int j = 0; j < quietsTried; j++)
                         updateQuietStats(info, board, quietList[j], -bonus, prev1Piece, prev1To, prev2Piece, prev2To);
                 }
+                if(!inCheck && quiet && beta > staticEval && std::abs(beta) < MATE - 1000)
+                    updateCorrection(board, depth, beta, rawEval);
                 table.push({board.hashKey(), m, scoreToTT(beta, ply), depth, LOWER}, board.hashKey());
                 return beta;
             }
@@ -418,6 +454,13 @@ namespace search {
             if(score > alpha){
                 best = m;
                 alpha = score;
+
+
+                info.pvTable[ply][ply] = m;
+                for(int j = ply + 1; j < info.pvLength[ply + 1]; j++){
+                    info.pvTable[ply][j] = info.pvTable[ply + 1][j];
+                }
+                info.pvLength[ply] = info.pvLength[ply + 1];
                 if(ply == 0)
                     info.bestMove = m;
             }
@@ -425,6 +468,13 @@ namespace search {
         }
         if(legal == 0)
             return inCheck ? -MATE + ply : 0;
+
+        bool bestQuiet = !(best.flag & CAPTURE) && !(best.flag & PROMOTION);
+        if(!inCheck && std::abs(alpha) < MATE - 1000){
+            if(alpha > oldAlpha ? bestQuiet : (alpha < staticEval)){
+                updateCorrection(board, depth, alpha, rawEval);
+            }
+        }
         const uint64_t key = board.hashKey();
         Bound bound = alpha > oldAlpha ? EXACT : UPPER;
 
@@ -434,43 +484,48 @@ namespace search {
     }
         template<bool DATAGEN>
     Move searchImpl(Board& board, int softMs, int hardMs, int maxDepth, TranspositionTable& table, uint64_t* nodesOut, int maxNodes, int* evalOut){
-        SearchInfo info;
-        info.start = std::chrono::steady_clock::now();
-        info.timeLimitMs = hardMs;
+        auto info = std::make_unique<SearchInfo>();
+        info->start = std::chrono::steady_clock::now();
+        info->timeLimitMs = hardMs;
         if constexpr (DATAGEN){
-            info.maxNodes = maxNodes;
+            info->maxNodes = maxNodes;
         }
         int lastScore = 0;
         Move best{};
         for(int i = 1; i <= maxDepth; ++i){
             auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
-            std::chrono::steady_clock::now() - info.start).count();
+            std::chrono::steady_clock::now() - info->start).count();
 
-            if(info.canStop && softMs > 0 && elapsed > softMs / 2) break;
+            if(info->canStop && softMs > 0 && elapsed > softMs / 2) break;  
             int delta = params.aspirationWindow;
-            int alpha = i == 1 ? -INF : lastScore - params.aspirationWindow;
-            int beta = i == 1 ? INF : lastScore + params.aspirationWindow;
+            int alpha = i <= 5 ? -INF : lastScore - delta;
+            int beta = i <= 5 ? INF : lastScore + delta;
             int score;
             while(true){
-                score = negamaxImpl<DATAGEN>(board, i, alpha, beta, 0, info, table);
-                if(info.stopped) break;
+                score = negamaxImpl<DATAGEN>(board, i, alpha, beta, 0, *info, table);
+                if(info->stopped) break;
                 delta *= 2;
                 if(score <= alpha && alpha > -INF) alpha = delta > 1000 ? -INF : score - delta;
                 else if(score >= beta ) beta = delta > 1000 ? INF : score + delta;
                 else break;
             }
             
-            if(info.stopped) {if(i > 1) best = info.bestMove; break;}
+            if(info->stopped) {
+                if(i > 1){ 
+                best = info->bestMove; 
+                }
+                break;
+            }
 
-            best = info.bestMove;
-            info.canStop = true;
+            best = info->bestMove;
+            info->canStop = true;
             lastScore = score;
             if constexpr (!DATAGEN){
-                std::cout << "info depth " << i << " score " << scoreToUci(score) << " nodes " << info.nodes << " pv " 
-                            << moveToString(best) << std::endl;
+                std::cout << "info depth " << i << " score " << scoreToUci(score) << " nodes " << info->nodes << " pv " 
+                            << pvString(*info) << std::endl;
             }
         }
-        if(nodesOut) *nodesOut = info.nodes;
+        if(nodesOut) *nodesOut = info->nodes;
         if constexpr (DATAGEN){
             *evalOut = lastScore;
         }

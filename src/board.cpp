@@ -173,6 +173,7 @@ bool Board::loadBoardFromFEN(const std::string& fen){
     std::string positions, sidesTurn, castleRights, ep;
     std::fill(std::begin(pieceOn), std::end(pieceOn), -1);
     hash = 0;
+    pawnHash = 0;
     for(auto& n : bitboards)
         n = 0;
 
@@ -344,7 +345,7 @@ void Board::makeMove(Move move){
     int them = us == WHITE ? BLACK : WHITE;
     hashHistory.push_back(hash);
     int piece = pieceAt(move.from);
-    UndoInfo info = {-1, castling, epSquare, halfmoveClock, hash};
+    UndoInfo info = {-1, castling, epSquare, halfmoveClock, hash, pawnHash};
 
     if(epSquare != -1) hash ^= EP_KEYS[epSquare % 8];
 
@@ -437,6 +438,7 @@ void Board::unmakeMove(Move move){
     castling = info.castling;
     epSquare = info.epSquare;
     hash = info.hash;
+    pawnHash = info.pawnHash;
     updateNNUE = true;
 }
 

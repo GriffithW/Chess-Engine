@@ -1,3 +1,9 @@
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#endif
+
 #include "board.h"
 #include "attacks.h"
 #include <cstdlib>
@@ -126,6 +132,13 @@ void bench(int depth) {
 }
 
 int main(int argc, char* argv[]){
+    #ifdef _WIN32
+        PROCESS_POWER_THROTTLING_STATE state{};
+        state.Version = PROCESS_POWER_THROTTLING_CURRENT_VERSION;
+        state.ControlMask = PROCESS_POWER_THROTTLING_EXECUTION_SPEED;
+        state.StateMask = 0;
+        SetProcessInformation(GetCurrentProcess(), ProcessPowerThrottling, &state, sizeof(state));
+    #endif
     #ifdef NDEBUG
         //std::cout << "Release build\n";
     #else
@@ -180,7 +193,7 @@ int main(int argc, char* argv[]){
 
 // @echo off
 // "C:\Program Files (x86)\Cute Chess\cutechess-cli.exe" ^
-//   -engine name=new  cmd=versions\engine_v10.exe ^
+//   -engine name=new  cmd=versions\engine_v11_SIMD_CORR.exe ^
 //   -engine name=base cmd=versions\engine_v9.exe ^
 //   -each proto=uci tc=8+0.08 option.Hash=32 "option.Move Overhead=50" ^
 //   -openings file=C:\Users\Gargl\workspace\engines\books\8moves_v3.pgn format=pgn order=random ^
@@ -193,7 +206,7 @@ int main(int argc, char* argv[]){
 
 // @echo off
 // "C:\Program Files (x86)\Cute Chess\cutechess-cli.exe" ^
-//   -engine name=new  cmd=versions\engine_v10.exe ^
+//   -engine name=new  cmd=versions\engine_v11_SIMD.exe ^
 //   -engine name=sf2750 cmd=versions\stockfish.exe option.UCI_LimitStrength=true option.UCI_Elo=2750 ^
 //   -each proto=uci tc=8+0.08 option.Hash=32 "option.Move Overhead=50" ^
 //   -openings file=C:\Users\Gargl\workspace\engines\books\8moves_v3.pgn format=pgn order=random ^

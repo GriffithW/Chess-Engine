@@ -25,6 +25,8 @@ namespace search {
         int stackPiece[MAX_PLY + 4];
         int stackTo[MAX_PLY + 4];
         int maxNodes = 0;
+        Move pvTable[MAX_PLY][MAX_PLY];
+        int pvLength[MAX_PLY];
     };
 
     struct SearchParams {
@@ -42,7 +44,7 @@ namespace search {
         int aspirationWindow = 25;
         int deltaMargin = 300;
     };
-
+    std::string pvString(const SearchInfo& info);
     inline SearchParams params;
     void initLMR();
     void checkTime(SearchInfo& info);
