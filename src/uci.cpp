@@ -104,6 +104,7 @@ namespace uci{
                           << "id author Griffith\n"
                           << "option name Hash type spin default 16 min 1 max 4096\n"
                           << "option name Move Overhead type spin default 100 min 0 max 5000\n"
+                          << "option name Threads type spin default 1 min 1 max 1\n"
                           << "option name RfpMargin type spin default 75 min 20 max 200\n"
                           << "option name FutilityMargin type spin default 120 min 50 max 250\n"
                           << "option name SeeQuietMargin type spin default 50 min 15 max 120\n"
