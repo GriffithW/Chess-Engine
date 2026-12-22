@@ -13,3 +13,7 @@ bullet/
 openbench/
 
 build-make/
+
+sprt.bat
+sprtSF.bat
+prof/
