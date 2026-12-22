@@ -30,19 +30,19 @@ namespace search {
     };
 
     struct SearchParams {
-        int rfpMargin = 75;
-        int futilityMargin = 120;
-        int seeQuietMargin = 50;
-        int seeCaptureMargin = 20;
-        int lmrBase = 75;
-        int lmrDivisor = 225;
+        int rfpMargin = 90;
+        int futilityMargin = 123;
+        int seeQuietMargin = 45;
+        int seeCaptureMargin = 18;
+        int lmrBase = 76;
+        int lmrDivisor = 233;
         int lmpBase = 3;
         int nullMoveReduction = 3;
-        int histMult = 150;
-        int histOffset = 50;
-        int histMax = 1500;
+        int histMult = 156;
+        int histOffset = 51;
+        int histMax = 1514;
         int aspirationWindow = 25;
-        int deltaMargin = 300;
+        int deltaMargin = 357;
     };
     std::string pvString(const SearchInfo& info);
     inline SearchParams params;
