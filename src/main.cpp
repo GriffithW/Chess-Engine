@@ -206,7 +206,7 @@ int main(int argc, char* argv[]){
 
 // @echo off
 // "C:\Program Files (x86)\Cute Chess\cutechess-cli.exe" ^
-//   -engine name=new  cmd=versions\engine_v11_SIMD.exe ^
+//   -engine name=new  cmd=versions\engine_v11_TUNED.exe ^
 //   -engine name=sf2750 cmd=versions\stockfish.exe option.UCI_LimitStrength=true option.UCI_Elo=2750 ^
 //   -each proto=uci tc=8+0.08 option.Hash=32 "option.Move Overhead=50" ^
 //   -openings file=C:\Users\Gargl\workspace\engines\books\8moves_v3.pgn format=pgn order=random ^

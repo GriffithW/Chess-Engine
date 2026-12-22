@@ -260,7 +260,7 @@ namespace search {
     }
 
         template<bool DATAGEN>
-    int negamaxImpl(Board& board, int depth, int alpha, int beta, int ply, SearchInfo& info, TranspositionTable& table, bool allowNull){
+    int negamaxImpl(Board& board, int depth, int alpha, int beta, int ply, SearchInfo& info, TranspositionTable& table, bool allowNull, Move excluded){
         info.pvLength[ply] = ply;
         if ((info.nodes & 2047) == 0) checkTime(info);   
         if (info.stopped) return 0;
@@ -273,7 +273,7 @@ namespace search {
                 return 0;
         }}
 
-        
+        bool excluding = !(excluded == Move{});
 
         bool inCheck = board.isCheck(board.sideToMove());
         
@@ -286,13 +286,14 @@ namespace search {
         Move ttMove{};
         Move best{};
         const uint64_t k = board.hashKey();
-        const auto& e = table.slot(k);
+        const TranspositionTable::TTEntry e = table.slot(k);
+        const bool ttHit = (e.key == k);
 
-        if(e.key == k){
+        if(ttHit){
             best = e.best;
             ttMove = e.best;
         }
-        if(ply > 0 && e.key == k && e.depth >= depth){
+        if(!excluding && ply > 0 && ttHit && e.depth >= depth){
             int s = scoreFromTT(e.score, ply);
             if(e.bound == EXACT)
                 return std::clamp(s, alpha, beta);
@@ -303,6 +304,8 @@ namespace search {
         }
         
         info.nodes++;
+
+        
         int rawEval = inCheck ? NO_EVAL : board.nnueEval();
         int staticEval = inCheck ? NO_EVAL : correctEval(board, rawEval);
         info.evalStack[ply] = staticEval;
@@ -316,14 +319,14 @@ namespace search {
         //reverse futility pruning
         
         bool pvNode = beta - alpha > 1;
-        if(!pvNode && ply > 0 && depth <= 8 && !inCheck && std::abs(beta) < MATE - 1000 && staticEval - params.rfpMargin * (depth - improving) >= beta){
+        if(!excluding && !pvNode && ply > 0 && depth <= 8 && !inCheck && std::abs(beta) < MATE - 1000 && staticEval - params.rfpMargin * (depth - improving) >= beta){
             return beta;
         }
 
 
         //null move pruning
         int us = board.sideToMove();
-        if(allowNull && ply > 0 && depth >= 3 && beta < MATE - 1000 
+        if(!excluding && allowNull && ply > 0 && depth >= 3 && beta < MATE - 1000 
                 && board.hasNonPawnMaterial(us) && !inCheck && staticEval >= beta){
             info.stackPiece[ply] = -1;
             NullUndo undo = board.makeNullMove();
@@ -359,6 +362,8 @@ namespace search {
             pickMove(moves, scores, i);
             Move m = moves[i];
             bool quiet = !(m.flag & CAPTURE) && !(m.flag & PROMOTION);
+            
+            if(m == excluded) continue;
 
             info.stackPiece[ply] = pieceIndex(us, board.pieceAt(m.from));
             info.stackTo[ply] = m.to;
@@ -382,6 +387,24 @@ namespace search {
                     }
                 }
             }
+            int extension = 0;
+            if(m == ttMove && !excluding && ply > 0 && depth >= 8 && ttHit
+               && e.depth >= depth - 3 && (e.bound == LOWER || e.bound == EXACT)){
+                int ttScore = scoreFromTT(e.score, ply);
+                if(std::abs(ttScore) < MATE - 1000){
+                    int singularBeta = ttScore - 2 * depth;
+                    int singularDepth = (depth - 1) / 2;
+                    int s = negamaxImpl<DATAGEN>(board, singularDepth, singularBeta - 1, singularBeta,
+                                                 ply, info, table, false, ttMove);
+                    if(info.stopped) return 0;
+                    if(s < singularBeta)
+                        extension = 1;
+                    else if(singularBeta >= beta)
+                        return singularBeta;   // multi-cut
+                }
+            }
+            
+            uint64_t nodeBefore = info.nodes;
 
             board.makeMove(m);
 
@@ -395,7 +418,7 @@ namespace search {
             
 
             int score;
-            int newDepth = depth - 1;
+            int newDepth = depth - 1 + extension;
 
             if(legal == 1){
                 score = -negamaxImpl<DATAGEN>(board, newDepth, -beta, -alpha, ply + 1, info, table);
@@ -420,6 +443,10 @@ namespace search {
             }
             
             board.unmakeMove(m);
+
+            if(ply == 0)
+                info.rootNodes[m.from][m.to] += info.nodes - nodeBefore;
+
             if (info.stopped) { return 0;}
             if constexpr (DATAGEN){
                 if(info.maxNodes <= info.nodes){
@@ -446,9 +473,12 @@ namespace search {
                     for(int j = 0; j < quietsTried; j++)
                         updateQuietStats(info, board, quietList[j], -bonus, prev1Piece, prev1To, prev2Piece, prev2To);
                 }
-                if(!inCheck && quiet && beta > staticEval && std::abs(beta) < MATE - 1000)
+                if(!excluding && !inCheck && quiet && beta > staticEval && std::abs(beta) < MATE - 1000)
                     updateCorrection(board, depth, beta, rawEval);
-                table.push({board.hashKey(), m, scoreToTT(beta, ply), depth, LOWER}, board.hashKey());
+
+                if(!excluding)
+                    table.push({board.hashKey(), m, scoreToTT(beta, ply), depth, LOWER}, board.hashKey());
+
                 return beta;
             }
 
@@ -473,11 +503,12 @@ namespace search {
             }
 
         }
-        if(legal == 0)
+        if(legal == 0){
+            if (excluding) return alpha;
             return inCheck ? -MATE + ply : 0;
-
+        }
         bool bestQuiet = !(best.flag & CAPTURE) && !(best.flag & PROMOTION);
-        if(!inCheck && std::abs(alpha) < MATE - 1000){
+        if(!excluding && !inCheck && std::abs(alpha) < MATE - 1000){
             if(alpha > oldAlpha ? bestQuiet : (alpha < staticEval)){
                 updateCorrection(board, depth, alpha, rawEval);
             }
@@ -485,7 +516,8 @@ namespace search {
         const uint64_t key = board.hashKey();
         Bound bound = alpha > oldAlpha ? EXACT : UPPER;
 
-        table.push({key, best, scoreToTT(alpha, ply), depth, bound}, key);
+        if(!excluding)
+            table.push({key, best, scoreToTT(alpha, ply), depth, bound}, key);
 
         return alpha;
     }
@@ -499,11 +531,14 @@ namespace search {
         }
         int lastScore = 0;
         Move best{};
+        int stability = 0;
+        Move prevBest{};
+        double softLimit = softMs / 2.0;
         for(int i = 1; i <= maxDepth; ++i){
             auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
             std::chrono::steady_clock::now() - info->start).count();
 
-            if(info->canStop && softMs > 0 && elapsed > softMs / 2) break;  
+            if(info->canStop && softMs > 0 && elapsed > softLimit) break;  
             int delta = params.aspirationWindow;
             int alpha = i <= 5 ? -INF : lastScore - delta;
             int beta = i <= 5 ? INF : lastScore + delta;
@@ -536,6 +571,16 @@ namespace search {
                 std::cout << "info depth " << i << " score " << scoreToUci(score) << " nodes " << info->nodes << " pv " 
                             << pvString(*info) << std::endl;
             }
+            if(best == prevBest) stability = std::min(stability + 1, 4);
+            else stability = 0;
+            prevBest = best;
+            if(i >= 6 && softMs > 0){
+                double bestFraction = static_cast<double>(info->rootNodes[best.from][best.to]) / std::max<uint64_t>(info->nodes, 1);
+                double nodeScale = (1.5 - bestFraction) * 1.35;
+
+                static constexpr double STABILITY[5] = {2.2, 1.6, 1.3, 1.1, 0.9};
+                softLimit = std::min<double>(softMs / 2.0 * nodeScale * STABILITY[stability], hardMs);
+            }
         }
         if(nodesOut) *nodesOut = info->nodes;
         if constexpr (DATAGEN){
@@ -546,6 +591,6 @@ namespace search {
 
     template Move searchImpl<false>(Board&, int, int, int, TranspositionTable&, uint64_t*, int, int*);
     template Move searchImpl<true>(Board&, int, int, int, TranspositionTable&, uint64_t*, int, int*);
-    template int negamaxImpl<false>(Board&, int, int, int, int, SearchInfo&, TranspositionTable&, bool);
-    template int negamaxImpl<true>(Board&, int, int, int, int, SearchInfo&, TranspositionTable&, bool);
+    template int negamaxImpl<false>(Board&, int, int, int, int, SearchInfo&, TranspositionTable&, bool, Move);
+    template int negamaxImpl<true>(Board&, int, int, int, int, SearchInfo&, TranspositionTable&, bool, Move);
 }

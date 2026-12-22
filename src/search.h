@@ -28,6 +28,7 @@ namespace search {
         Move pvTable[MAX_PLY][MAX_PLY];
         int pvLength[MAX_PLY];
         int rootScore = 0;
+        uint64_t rootNodes[64][64];
     };
 
     struct SearchParams {
@@ -52,10 +53,10 @@ namespace search {
     void clearHistory();
 
     template <bool DATAGEN>
-    int negamaxImpl(Board& board, int depth, int alpha, int beta, int ply, SearchInfo& info, TranspositionTable& table, bool allowNull = true);
+    int negamaxImpl(Board& board, int depth, int alpha, int beta, int ply, SearchInfo& info, TranspositionTable& table, bool allowNull = true, Move excluded = Move{});
 
-    inline int negamax(Board& board, int depth, int alpha, int beta, int ply, SearchInfo& info, TranspositionTable& table, bool allowNull = true){
-        return negamaxImpl<false>(board, depth, alpha, beta, ply, info, table, allowNull);
+    inline int negamax(Board& board, int depth, int alpha, int beta, int ply, SearchInfo& info, TranspositionTable& table, bool allowNull = true, Move excluded = Move{}){
+        return negamaxImpl<false>(board, depth, alpha, beta, ply, info, table, allowNull, excluded);
     }
     int quiescence(Board& board, int alpha, int beta, int ply, SearchInfo& info);
 
