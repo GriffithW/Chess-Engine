@@ -317,10 +317,9 @@ Bitboard Board::getColorsAttacks(int color) const{
     return attacks;
 }
 bool Board::isCheck(int color) const {
-    Bitboard attacks = getColorsAttacks(color == WHITE ? BLACK : WHITE);
-     
-    //printBB(attacks);
-    return attacks & getPieceType(KING, color);
+    int them = color == WHITE ? BLACK : WHITE;
+    int ksq = getLSB(getPieceType(KING, color));
+    return attackersTo(ksq, occupied()) & occupiedColor(them);
 }
 bool Board::epCapturable(int sq, int by) const {
     int pushed = by == BLACK ? sq - 8 : sq + 8;      // where the double-pushed pawn landed
