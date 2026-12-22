@@ -78,6 +78,8 @@ public:
     Bitboard attackersTo(int sq, Bitboard occ) const;
     void refreshAccumulator();
     int nnueEval() const;
+    bool seeGE(Move m, int threshhold) const;
+    bool isPsuedoLegal(Move m) const;
 private:
 
     #ifndef NDEBUG

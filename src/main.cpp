@@ -244,3 +244,8 @@ int main(int argc, char* argv[]){
 // cat data/mac/gen_*.txt | tr -d '\r' \
 //   | grep -E '^[^|]+ \| -?[0-9]+ \| (0\.0|0\.5|1\.0)$' \
 //   | awk -f tools/fix_data.awk > data/all.txt
+
+
+// 21..34 | ForEach-Object {
+//     Start-Process versions\engine_v12DATAGEN.exe -ArgumentList "datagen 1000000 $_" -WorkingDirectory $PWD -WindowStyle Hidden
+// }
