@@ -10,6 +10,7 @@
 #include "attacks.h"
 #include <random>
 #include "evaluate.h"
+#include "movegen.h"
 
 constexpr std::string_view PIECES = "pnbrqk";
 
@@ -65,17 +66,24 @@ int Board::see(Move m) const {
     int gain[32];
     int d = 0;
     gain[0] = (captured >= 0) ? SEE_VALUE[captured] : 0;
+    int them = (sideToMove() == WHITE) ? BLACK : WHITE;
 
     Bitboard occ = intToBitPos(from) ^ occupied();
     if (m.flag & EN_PASSANT)
         occ ^= intToBitPos(to + (sideToMove() == WHITE ? 8 : -8));
+
+    Bitboard attTo = attackersTo(to, occ);
+    if(!(m.flag & CAPTURE)){
+        if(!(attTo & occupiedColor(them)))
+            return 0;
+    }
 
     int attackerType = pieceAt(from);
     int side = (sideToMove() == WHITE) ? BLACK : WHITE;
 
     Bitboard diag = bitboards[BISHOP] | bitboards[QUEEN];
     Bitboard ortho = bitboards[ROOK] | bitboards[QUEEN];
-    Bitboard attackers = attackersTo(to, occ) & occ;
+    Bitboard attackers = attTo & occ;
 
     while(true) {
         Bitboard ours = attackers & bitboards[side];
@@ -110,6 +118,51 @@ int Board::see(Move m) const {
         d--;
     }
     return gain[0];
+}
+
+bool Board::seeGE(Move m, int threshhold) const {
+    int from = m.from, to = m.to;
+    int victim = (m.flag & EN_PASSANT) ? PAWN : (m.flag & CAPTURE) ? pieceAt(to) : -1;
+
+    int swap = (victim >= 0 ? SEE_VALUE[victim] : 0) - threshhold;
+    if (swap < 0) return false;
+
+    swap = SEE_VALUE[pieceAt(from)] - swap;
+    if(swap <= 0) return true;
+
+
+    Bitboard occ = occupied() ^ intToBitPos(from) ^ intToBitPos(to);
+    if(m.flag & EN_PASSANT) 
+        occ ^= intToBitPos(to + (sideToMove() == WHITE ? 8 : -8));
+
+    Bitboard diag = bitboards[BISHOP] | bitboards[QUEEN];
+    Bitboard ortho = bitboards[ROOK] | bitboards[QUEEN];
+    Bitboard attackers = attackersTo(to, occ);
+    int res = 1;
+    int sideTM = sideToMove();
+
+    while(true){
+        sideTM = (sideTM == WHITE) ? BLACK : WHITE;
+        attackers &= occ;
+        Bitboard ours = attackers & occupiedColor(sideTM);
+        if(!ours) break;
+        res ^= 1;
+
+        int type = PAWN;
+        Bitboard pick = 0;
+        for(; type <= KING; type++) 
+            if((pick = ours & bitboards[type])) break;
+
+        if (type == KING)
+            return (attackers & occupiedColor(sideTM == WHITE ? BLACK : WHITE)) ? res ^ 1 : res;
+
+        swap = SEE_VALUE[type] - swap;
+        if (swap < res) break;
+
+        occ ^= pick & -pick;
+        attackers |= (attacks::bishop(occ, to) & diag) | (attacks::rook(occ, to) & ortho);
+    }
+    return res;
 }
 std::optional<PieceInfo> charToPiece(char c){
     unsigned char uc = static_cast<unsigned char>(c);
@@ -229,6 +282,60 @@ int Board::nnueEval() const{
     if(evaluate::insufficientMaterial(*this)) return 0;
     return nnue::evaluate(accStack[accTop], sideToMove(), nnue::outputBucket(*this));
 }
+
+bool Board::isPsuedoLegal(Move m) const {
+    int us = sideToMove();
+    int them = us == WHITE ? BLACK : WHITE;
+    int piece = pieceAt(m.from);
+    if(m.from == m.to || !hasPiece(bitboards[us], m.from)){
+        return false;
+    }
+    if(m.flag & CASTLE){
+        if(piece != KING) return false;
+            MoveList castles;
+            movegen::findCastles(*this, castles);
+            for(int i = 0; i < castles.count; i++)
+                if(castles.moves[i] == m) return true;
+                    return false;
+    }
+
+    if(m.flag & EN_PASSANT){
+        if(!(m.flag & CAPTURE) || piece != PAWN || m.to != epSquare 
+            || !hasPiece(getPieceType(PAWN, them), m.to + (us == WHITE ? 8 : -8)))
+            return false;
+    }
+    else if(m.flag & CAPTURE){
+        if(!hasPiece(bitboards[them], m.to))
+            return false;
+    }
+    else{
+        if(hasPiece(occupied(), m.to))
+            return false;
+    }
+
+    if(pieceAt(m.from) != PAWN){
+        if(m.flag & (PROMOTION | DOUBLE_PUSH | EN_PASSANT)) return false;
+        return hasPiece(attacks::getAttackType(piece, m.to, occupied()), m.from);
+    }
+
+    int fwd = us == WHITE ? -8 : 8;
+    bool toLastRank = hasPiece(us == WHITE ? ROWS[7] : ROWS[0], m.to);
+    if(toLastRank != bool(m.flag & PROMOTION)) return false;
+    if((m.flag & PROMOTION) && (m.promotion < KNIGHT || m.promotion > QUEEN)) return false;
+
+    if(m.flag & CAPTURE)
+        return hasPiece(attacks::pawn(m.from, us), m.to);
+
+    if(m.flag & DOUBLE_PUSH)
+        return hasPiece(us == WHITE ? ROWS[1] : ROWS[6], m.from)
+            && m.to == m.from + 2 * fwd
+            && !hasPiece(occupied(), m.from + fwd);
+
+    return m.to == m.from + fwd;
+}
+
+
+
 NullUndo Board::makeNullMove(){
     NullUndo undo{ epSquare, halfmoveClock };
     hashHistory.push_back(hash);

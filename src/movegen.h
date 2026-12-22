@@ -6,4 +6,5 @@
 
 namespace movegen {
     void generateMoves(const Board& board, MoveList& moves, GenType type = ALL_MOVES);
+    void findCastles(const Board& board, MoveList& moves);
     }

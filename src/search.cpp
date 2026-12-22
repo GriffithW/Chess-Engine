@@ -2,7 +2,7 @@
 #include "search.h"
 #include <cstring>
 #include <memory>
-
+#include "movepicker.h"
 constexpr int INF  = 1'000'000;
 
 
@@ -341,28 +341,31 @@ namespace search {
             if(score >= beta) return beta;
         }
 
-        int oldAlpha = alpha;
-        MoveList moves;
-        movegen::generateMoves(board, moves);
-
+                int oldAlpha = alpha;
         int legal = 0;
-        int scores[256];
 
-        //order moves
-        for(int i = 0; i < moves.count; ++i){
-            scores[i] = scoreMove(board, moves[i], ttMove, ply, info);
-        }
+        int prev1Piece = (ply >= 1) ? info.stackPiece[ply - 1] : -1;
+        int prev1To    = (ply >= 1) ? info.stackTo[ply - 1]    : 0;
+        int prev2Piece = (ply >= 2) ? info.stackPiece[ply - 2] : -1;
+        int prev2To    = (ply >= 2) ? info.stackTo[ply - 2]    : 0;
+
+        MovePicker picker(board, ttMove, info.killers[ply][0], info.killers[ply][1], ply,
+                          info, prev1Piece, prev1To, prev2Piece, prev2To);
         //for late move pruning
         int quietMoves = 0;
         Move quietList[64];
         int quietsTried = 0;
+        bool skipQuiets = false;
 
-        for(int i = 0; i < moves.count; ++i){
+
+        Move m;
+        while(!((m = picker.next()) == Move{})){
             int mover = board.sideToMove();
-            pickMove(moves, scores, i);
-            Move m = moves[i];
+
             bool quiet = !(m.flag & CAPTURE) && !(m.flag & PROMOTION);
-            
+
+            if (skipQuiets && quiet) continue;
+
             if(m == excluded) continue;
 
             info.stackPiece[ply] = pieceIndex(us, board.pieceAt(m.from));
@@ -370,7 +373,7 @@ namespace search {
 
             //static exchange evaluation pruning
             int threshhold = quiet ? -params.seeQuietMargin * depth : -params.seeCaptureMargin * depth * depth;
-            if (legal > 0 && ply > 0 && !pvNode && alpha > -MATE + 1000 && depth <= 8 && !inCheck && board.see(m) < threshhold){
+            if (legal > 0 && ply > 0 && !pvNode && alpha > -MATE + 1000 && depth <= 8 && !inCheck && !board.seeGE(m, threshhold)){
                     continue;
                 }
 
@@ -383,6 +386,8 @@ namespace search {
                     bool lmp = depth <= 3 && quietMoves > (params.lmpBase + depth * depth) / (improving ? 1  : 2);
                     bool fp = depth <= 2 && staticEval + params.futilityMargin * depth <= alpha;
                     if(lmp || fp){
+                        skipQuiets = true;
+                        picker.skipQuiets();
                         continue;
                     }
                 }
@@ -403,7 +408,9 @@ namespace search {
                         return singularBeta;   // multi-cut
                 }
             }
-            
+
+            info.stackPiece[ply] = pieceIndex(us, board.pieceAt(m.from));
+            info.stackTo[ply] = m.to;
             uint64_t nodeBefore = info.nodes;
 
             board.makeMove(m);
@@ -465,10 +472,6 @@ namespace search {
                 if(quiet){
                     if(ply < MAX_PLY) storeKiller(info, ply, m);
                     int bonus = std::min(params.histMult * depth - params.histOffset, params.histMax);
-                    int prev1Piece = (ply >= 1) ? info.stackPiece[ply - 1] : -1;   
-                    int prev1To    = (ply >= 1) ? info.stackTo[ply - 1]    : 0;
-                    int prev2Piece = (ply >= 2) ? info.stackPiece[ply - 2] : -1;   
-                    int prev2To    = (ply >= 2) ? info.stackTo[ply - 2]    : 0;
                     updateQuietStats(info, board, m, bonus, prev1Piece, prev1To, prev2Piece, prev2To);
                     for(int j = 0; j < quietsTried; j++)
                         updateQuietStats(info, board, quietList[j], -bonus, prev1Piece, prev1To, prev2Piece, prev2To);
