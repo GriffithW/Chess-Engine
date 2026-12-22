@@ -3,7 +3,11 @@
 #include <fstream>
 #include <random>
 #include <cstring>
+#include <cstdlib>
+#include <iostream>
+#if defined(__AVX2__)
 #include <immintrin.h>
+#endif
 #include "board.h"
 
 namespace nnue {
@@ -169,18 +173,38 @@ void add(Accumulator& acc, int color, int type, int sq){
         return static_cast<bool>(f);
     }
 
+#if defined(__APPLE__)
+    // Apple clang's #embed rejects nets whose first bytes look like a UTF-16 BOM.
+    // Path is relative to the directory the compiler runs in (the repo root).
+    extern "C" const unsigned char NET_BEGIN[] __asm__("_net_begin");
+    extern "C" const unsigned char NET_END[] __asm__("_net_end");
+    __asm__(".section __TEXT,__const\n"
+            ".p2align 6\n"
+            "_net_begin:\n"
+            ".incbin \"nets/net.bin\"\n"
+            "_net_end:\n"
+            ".text\n");
+#else
     namespace {
     alignas(64) const unsigned char EMBEDDED[] = {
         #embed "../nets/net.bin"
     };
     }
+#endif
 
 void loadEmbedded() {
     constexpr size_t used = sizeof(net.ftWeights) + sizeof(net.ftBias)
                           + sizeof(net.outWeights) + sizeof(net.outBias);
+#if defined(__APPLE__)
+    if(static_cast<size_t>(NET_END - NET_BEGIN) != (used + 63) / 64 * 64){
+        std::cerr << "network file does not match H\n";
+        std::exit(1);
+    }
+    const unsigned char* p = NET_BEGIN;
+#else
     static_assert(sizeof(EMBEDDED) == (used + 63) / 64 * 64, "network file does not match H");
-
     const unsigned char* p = EMBEDDED;
+#endif
     auto read = [&](void* dst, size_t n){ std::memcpy(dst, p, n); p += n; };
     read(net.ftWeights, sizeof(net.ftWeights));
     read(net.ftBias, sizeof(net.ftBias));
