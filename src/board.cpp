@@ -227,7 +227,7 @@ bool Board::loadBoardFromFEN(const std::string& fen){
 }
 int Board::nnueEval() const{
     if(evaluate::insufficientMaterial(*this)) return 0;
-    return nnue::evaluate(accStack[accTop], sideToMove());
+    return nnue::evaluate(accStack[accTop], sideToMove(), nnue::outputBucket(*this));
 }
 NullUndo Board::makeNullMove(){
     NullUndo undo{ epSquare, halfmoveClock };

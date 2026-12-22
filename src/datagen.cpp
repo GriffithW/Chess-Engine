@@ -73,7 +73,7 @@ void Datagen::genData(int n, const std::string& path, uint64_t seed){
                 break;
             }
             int evalOut = 0;
-            Move m = search::searchImpl<true>(board, 0, 0, 15, tt, nullptr, 5000, &evalOut);
+            Move m = search::searchImpl<true>(board, 0, 0, 15, tt, nullptr, 10000, &evalOut);
             int whiteEval = board.sideToMove() == WHITE ? evalOut : -evalOut;
             if(m == Move{}) break;
             winPlies = std::abs(whiteEval) >= 1000 ? winPlies + 1 : 0;

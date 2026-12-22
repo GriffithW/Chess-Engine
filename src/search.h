@@ -27,6 +27,7 @@ namespace search {
         int maxNodes = 0;
         Move pvTable[MAX_PLY][MAX_PLY];
         int pvLength[MAX_PLY];
+        int rootScore = 0;
     };
 
     struct SearchParams {

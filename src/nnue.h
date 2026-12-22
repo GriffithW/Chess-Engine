@@ -2,19 +2,19 @@
 #include "bitboard.h"
 #include <cstdint>
 #include <string>
-
+class Board;
 namespace nnue{
     constexpr int INPUTS = 768;
-    constexpr int H = 128;
+    constexpr int H = 256;
     constexpr int QA = 255;
     constexpr int QB = 64;
     constexpr int SCALE = 400;
-
+    constexpr int BUCKETS = 8;
     struct Network {
         alignas(64) int16_t ftWeights[INPUTS][H];
         alignas(64) int16_t ftBias[H];
-        alignas(64) int16_t outWeights[2 * H];
-        int16_t outBias;
+        alignas(64) int16_t outWeights[BUCKETS][2 * H];
+        alignas(64) int16_t outBias[BUCKETS];
     };
 
     struct Accumulator {
@@ -29,7 +29,7 @@ namespace nnue{
         void clear() {addCount = subCount = 0; }
         void addPiece(int c, int t, int s) {addColor[addCount] = c; addType[addCount] = t; addSq[addCount++] = s;}
         void subPiece(int c, int t, int s) {subColor[subCount] = c; subType[subCount] = t; subSq[subCount++] = s;}
-        
+
     };
     extern Network net;
     
@@ -43,11 +43,13 @@ namespace nnue{
     void addSub(const int16_t* parent, int16_t* child, const int16_t* addRow, const int16_t* subRow);
     void apply(const Accumulator& parent, Accumulator& child, const Delta& d);
     
-    int32_t screluDot(const int16_t* acc, const int16_t* weights);
+    int64_t screluDot(const int16_t* acc, const int16_t* weights);
     #endif
     void add(Accumulator& acc, int color, int type, int sq);
     void sub(Accumulator& acc, int color, int type, int sq);
-    int evaluate(const Accumulator& acc, int sideToMove);
+    int evaluate(const Accumulator& acc, int sideToMove, int bucket);
+
+    int outputBucket(const Board& board);
     
 
 

@@ -193,8 +193,8 @@ int main(int argc, char* argv[]){
 
 // @echo off
 // "C:\Program Files (x86)\Cute Chess\cutechess-cli.exe" ^
-//   -engine name=new  cmd=versions\engine_v11_SIMD_CORR.exe ^
-//   -engine name=base cmd=versions\engine_v11test.exe ^
+//   -engine name=new  cmd=versions\engine_v11_TUNED.exe ^
+//   -engine name=base cmd=versions\engine_v11.exe ^
 //   -each proto=uci tc=8+0.08 option.Hash=32 "option.Move Overhead=50" ^
 //   -openings file=C:\Users\Gargl\workspace\engines\books\8moves_v3.pgn format=pgn order=random ^
 //   -repeat -games 2 -rounds 20000 ^
@@ -240,3 +240,7 @@ int main(int argc, char* argv[]){
 
 
 //-march=native
+
+// cat data/mac/gen_*.txt | tr -d '\r' \
+//   | grep -E '^[^|]+ \| -?[0-9]+ \| (0\.0|0\.5|1\.0)$' \
+//   | awk -f tools/fix_data.awk > data/all.txt

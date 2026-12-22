@@ -4,6 +4,7 @@
 #include <random>
 #include <cstring>
 #include <immintrin.h>
+#include "board.h"
 
 namespace nnue {
     Network net;
@@ -79,7 +80,7 @@ namespace nnue {
             }
         }
     }
-    int32_t screluDot(const int16_t* acc, const int16_t* weights){
+    int64_t screluDot(const int16_t* acc, const int16_t* weights){
         const __m256i zero = _mm256_setzero_si256();
         const __m256i qa = _mm256_set1_epi16(QA);
         __m256i sum = _mm256_setzero_si256();
@@ -91,35 +92,39 @@ namespace nnue {
             sum = _mm256_add_epi32(sum, _mm256_madd_epi16(vw, v));
         }
 
-        __m128i s = _mm_add_epi32(_mm256_castsi256_si128(sum), _mm256_extracti128_si256(sum, 1));
-        s = _mm_add_epi32(s, _mm_unpackhi_epi64(s, s));
-        s = _mm_add_epi32(s, _mm_shuffle_epi32(s, 1));
-        return _mm_cvtsi128_si32(s);
+        __m256i lo  = _mm256_cvtepi32_epi64(_mm256_castsi256_si128(sum));
+        __m256i hi  = _mm256_cvtepi32_epi64(_mm256_extracti128_si256(sum, 1));
+        __m256i s64 = _mm256_add_epi64(lo, hi);
+        __m128i s   = _mm_add_epi64(_mm256_castsi256_si128(s64), _mm256_extracti128_si256(s64, 1));
+        s = _mm_add_epi64(s, _mm_unpackhi_epi64(s, s));
+        return _mm_cvtsi128_si64(s);
     }
-    int evaluate(const Accumulator& acc, int sideToMove){
+    int evaluate(const Accumulator& acc, int sideToMove, int bucket){
         const int16_t* us = acc.v[pIdx(sideToMove)];
         const int16_t* them = acc.v[pIdx(sideToMove == WHITE ? BLACK : WHITE)];
-        int64_t sum = screluDot(us, net.outWeights) + screluDot(them, net.outWeights + H);
+        const int16_t* w = net.outWeights[bucket];
+
+        int64_t sum = int64_t(screluDot(us, w)) + screluDot(them, w + H);
         sum /= QA;
-        sum += net.outBias;
+        sum += net.outBias[bucket];
         return static_cast<int>(sum * SCALE / (QA * QB));
     }
 #else
 
-    int evaluate(const Accumulator& acc, int sideToMove){
+    int evaluate(const Accumulator& acc, int sideToMove, int bucket){
         const int16_t* us = acc.v[pIdx(sideToMove)];
         const int16_t* them = acc.v[pIdx(sideToMove == WHITE ? BLACK : WHITE)];
 
-        int32_t sum = 0;
+        int64_t sum = 0;
 
         for(int i = 0; i < H; i++){
             int32_t u = std::clamp<int32_t>(us[i], 0, QA);
             int32_t t = std::clamp<int32_t>(them[i], 0, QA);
-            sum += u * u * net.outWeights[i];
-            sum += t * t * net.outWeights[H + i];
+            sum += u * u * net.outWeights[bucket][i];
+            sum += t * t * net.outWeights[bucket][H + i];
         }
         sum /= QA;
-        sum += net.outBias;
+        sum += net.outBias[bucket];
         return sum * SCALE / (QA * QB);
     }
 
@@ -143,15 +148,15 @@ void add(Accumulator& acc, int color, int type, int sq){
     }
 
 
-    void initRandom(uint32_t seed){
-        std::mt19937 rng(seed);
-        std::uniform_int_distribution<int> small(-20, 20);
-        for(auto& row : net.ftWeights) for (auto& w : row) w = static_cast<uint16_t>(small(rng));
-        for(auto& b : net.ftBias) b = static_cast<uint16_t>(small(rng));
-        for(auto& w : net.outWeights) w = static_cast<uint16_t>(small(rng));
+    // void initRandom(uint32_t seed){
+    //     std::mt19937 rng(seed);
+    //     std::uniform_int_distribution<int> small(-20, 20);
+    //     for(auto& row : net.ftWeights) for (auto& w : row) w = static_cast<uint16_t>(small(rng));
+    //     for(auto& b : net.ftBias) b = static_cast<uint16_t>(small(rng));
+    //     for(auto& w : net.outWeights) w = static_cast<uint16_t>(small(rng));
 
-        net.outBias = 0;
-    }
+    //     net.outBias = 0;
+    // }
 
     bool load(const std::string& path) {
         std::ifstream f(path, std::ios::binary);
@@ -160,7 +165,7 @@ void add(Accumulator& acc, int color, int type, int sq){
         f.read(reinterpret_cast<char*>(net.ftWeights), sizeof(net.ftWeights));
         f.read(reinterpret_cast<char*>(net.ftBias), sizeof(net.ftBias));
         f.read(reinterpret_cast<char*>(net.outWeights), sizeof(net.outWeights));
-        f.read(reinterpret_cast<char*>(&net.outBias), sizeof(net.outBias));
+        f.read(reinterpret_cast<char*>(net.outBias), sizeof(net.outBias));
         return static_cast<bool>(f);
     }
 
@@ -180,6 +185,10 @@ void loadEmbedded() {
     read(net.ftWeights, sizeof(net.ftWeights));
     read(net.ftBias, sizeof(net.ftBias));
     read(net.outWeights, sizeof(net.outWeights));
-    read(&net.outBias, sizeof(net.outBias));
+    read(net.outBias, sizeof(net.outBias));
+}
+int outputBucket(const Board& board){
+    int pieces = popcount(board.occupied());
+    return (pieces - 2) / 4;
 }
 }

@@ -429,6 +429,11 @@ namespace search {
             if(score >= beta){
                 if(ply == 0){
                     info.bestMove = m;
+                    info.rootScore = score;
+                    info.pvTable[0][0] = m;
+                    for(int j = 1; j < info.pvLength[1]; j++)
+                        info.pvTable[0][j] = info.pvTable[1][j];
+                    info.pvLength[0] = std::max(info.pvLength[1], 1);
                 }
                 if(quiet){
                     if(ply < MAX_PLY) storeKiller(info, ply, m);
@@ -461,8 +466,10 @@ namespace search {
                     info.pvTable[ply][j] = info.pvTable[ply + 1][j];
                 }
                 info.pvLength[ply] = info.pvLength[ply + 1];
-                if(ply == 0)
+                if(ply == 0){
                     info.bestMove = m;
+                    info.rootScore = score;
+                }
             }
 
         }
@@ -513,6 +520,11 @@ namespace search {
             if(info->stopped) {
                 if(i > 1){ 
                 best = info->bestMove; 
+                if constexpr (!DATAGEN){
+                    if (info->pvLength[0] > 0){
+                        std::cout << "info depth " << i << " score " << scoreToUci(info->rootScore) << " nodes " << info->nodes << " pv " 
+                            << pvString(*info) << std::endl;}
+                }
                 }
                 break;
             }
