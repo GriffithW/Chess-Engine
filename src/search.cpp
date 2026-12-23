@@ -312,6 +312,7 @@ namespace search {
                 return 0;
         }}
 
+        bool pvNode = beta - alpha > 1;
         bool excluding = !(excluded == Move{});
 
         bool inCheck = board.isCheck(board.sideToMove());
@@ -332,7 +333,7 @@ namespace search {
             best = e.best;
             ttMove = e.best;
         }
-        if(!excluding && ply > 0 && ttHit && e.depth >= depth){
+        if(!pvNode && !excluding && ply > 0 && ttHit && e.depth >= depth){
             int s = scoreFromTT(e.score, ply);
             if(e.bound == EXACT)
                 return std::clamp(s, alpha, beta);
@@ -357,7 +358,6 @@ namespace search {
 
         //reverse futility pruning
         
-        bool pvNode = beta - alpha > 1;
         if(!excluding && !pvNode && ply > 0 && depth <= 8 && !inCheck && std::abs(beta) < MATE - 1000 && staticEval - params.rfpMargin * (depth - improving) >= beta){
             return beta;
         }
