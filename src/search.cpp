@@ -45,7 +45,7 @@ namespace search {
     int getCaptHist(int piece, int color, int to, int victim){
         return captHist[pieceIndex(color, piece)][to][victim];
     }
-    
+
     int LMR_TABLE[64][256];
     void initLMR(){
         for(int d = 1; d < 64; d++){
@@ -399,7 +399,7 @@ namespace search {
         
         Move captureList[32];
         int capturesTried = 0;
-
+        if(!ttHit && depth >= 4) depth--;
         Move m;
         while(!((m = picker.next()) == Move{})){
             int mover = board.sideToMove();
