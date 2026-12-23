@@ -441,7 +441,7 @@ void Board::makeMove(Move move){
     debugWhere = "makeMove";
     #endif
 
-    #if defined(__AVX2__)
+    #if defined(NNUE_SIMD)
         delta.clear();
     #else
     accStack[accTop + 1] = accStack[accTop];
@@ -495,7 +495,7 @@ void Board::makeMove(Move move){
     fullmoveNumber = stm == BLACK ? fullmoveNumber + 1 : fullmoveNumber;
     hash ^= SIDE_KEY;
     stm = them;
-    #if defined (__AVX2__)
+    #if defined (NNUE_SIMD)
         nnue::apply(accStack[accTop], accStack[accTop + 1], delta);
         accTop++;
     #endif

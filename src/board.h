@@ -120,7 +120,7 @@ private:
         pieceOn[pos] = type;
         hash ^= PIECE_KEYS[color - WHITE][type][pos];
         if(type == PAWN) pawnHash ^= PIECE_KEYS[color - WHITE][type][pos];
-        #if defined(__AVX2__)
+        #if defined(NNUE_SIMD)
         if(updateNNUE) delta.addPiece(color, type, pos);
 
         #else
@@ -165,7 +165,7 @@ private:
         clearBit(bitboards[color], pos);
         pieceOn[pos] = NO_PIECE;
         if(type == PAWN) pawnHash ^= PIECE_KEYS[color - WHITE][type][pos];
-        #if defined(__AVX2__)
+        #if defined(NNUE_SIMD)
             if(updateNNUE) delta.subPiece(color, type, pos);
         #else
         if(updateNNUE) nnue::sub(accStack[accTop], color, type, pos);
