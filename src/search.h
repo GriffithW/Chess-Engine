@@ -28,15 +28,20 @@ namespace search {
         int pvLength[MAX_PLY];
         int rootScore = 0;
         uint64_t rootNodes[64][64];
+        int doubleExt[MAX_PLY + 1];
     };
 
     struct SearchParams {
         int rfpMargin = 90;
-        int futilityMargin = 123;
+        int fpBase = 120;
+        int fpMult = 90;
         int seeQuietMargin = 45;
         int seeCaptureMargin = 18;
         int lmrBase = 76;
         int lmrDivisor = 233;
+        int lmrPv = 1024;
+        int lmrImproving = 1024;
+        int lmrHistDiv = 8192;
         int lmpBase = 3;
         int nullMoveReduction = 3;
         int histMult = 156;
@@ -44,6 +49,10 @@ namespace search {
         int histMax = 1514;
         int aspirationWindow = 25;
         int deltaMargin = 357;
+        int histPruneMargin = 2048;
+        int razorMargin = 250;
+        int doubleMargin = 20;
+        int doubleExtLimit = 6;
     };
 
     int getCaptHist(int piece, int color, int to, int victim);

@@ -107,7 +107,8 @@ namespace uci{
                           << "option name Move Overhead type spin default 100 min 0 max 5000\n"
                           << "option name Threads type spin default 1 min 1 max 1\n"
                           << "option name RfpMargin type spin default 90 min 20 max 200\n"
-                          << "option name FutilityMargin type spin default 123 min 50 max 250\n"
+                          << "option name fpBase type spin default 120 min 40 max 250\n"
+                          << "option name fpMult type spin default 90 min 40 max 160\n"
                           << "option name SeeQuietMargin type spin default 45 min 15 max 120\n"
                           << "option name SeeCaptureMargin type spin default 18 min 5 max 60\n"
                           << "option name LmrBase type spin default 76 min 25 max 150\n"
@@ -119,6 +120,13 @@ namespace uci{
                           << "option name HistMax type spin default 1514 min 1200 max 1800\n"
                           << "option name AspirationWindow type spin default 25 min 10 max 150\n"
                           << "option name DeltaMargin type spin default 357 min 50 max 800\n"
+                          << "option name HistPruneMargin type spin default 2048 min 1000 max 4000\n"
+                          << "option name RazorMargin type spin default 250 min 100 max 450\n"
+                          << "option name DoubleMargin type spin default 20 min 5 max 50\n"
+                          << "option name DoubleExtLimit type spin default 6 min 2 max 12\n"
+                          << "option name LmrPv type spin default 1024 min 0 max 2048\n"
+                          << "option name LmrImproving type spin default 1024 min 0 max 2048\n"
+                          << "option name LmrHistDiv type spin default 8192 min 4096 max 16384\n"
                           << "uciok" << std::endl;
             }
             else if(cmd == "isready") std::cout << "readyok" <<std::endl;
@@ -136,7 +144,8 @@ namespace uci{
                 if(name == "Hash"){tt.resize(std::clamp(std::stoi(value), 1, 4096)); mb = std::stoi(value);}
                 else if (name == "Move Overhead") moveOverhead = std::stoi(value);
                 else if (name == "RfpMargin") search::params.rfpMargin = std::stoi(value);
-                else if (name == "FutilityMargin") search::params.futilityMargin = std::stoi(value);
+                else if (name == "fpMult") search::params.fpMult = std::stoi(value);
+                else if (name == "fpBase") search::params.fpBase = std::stoi(value);
                 else if (name == "SeeQuietMargin") search::params.seeQuietMargin = std::stoi(value);
                 else if (name == "SeeCaptureMargin") search::params.seeCaptureMargin = std::stoi(value);
                 else if (name == "LmrBase") {search::params.lmrBase = std::stoi(value); search::initLMR();}
@@ -148,6 +157,13 @@ namespace uci{
                 else if (name == "HistMax") search::params.histMax = std::stoi(value);
                 else if (name == "AspirationWindow") search::params.aspirationWindow = std::stoi(value);
                 else if (name == "DeltaMargin") search::params.deltaMargin = std::stoi(value);
+                else if (name == "HistPruneMargin") search::params.histPruneMargin = std::stoi(value);
+                else if (name == "RazorMargin") search::params.razorMargin = std::stoi(value);
+                else if (name == "DoubleMargin") search::params.doubleMargin = std::stoi(value);
+                else if (name == "DoubleExtLimit") search::params.doubleExtLimit = std::stoi(value);
+                else if (name == "LmrPv") search::params.lmrPv = std::stoi(value);
+                else if (name == "LmrImproving") search::params.lmrImproving = std::stoi(value);
+                else if (name == "LmrHistDiv") search::params.lmrHistDiv = std::stoi(value);
                 }
             else if(cmd == "quit") break;
             

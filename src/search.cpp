@@ -50,7 +50,7 @@ namespace search {
     void initLMR(){
         for(int d = 1; d < 64; d++){
             for(int m = 1; m < 256; m++){
-                LMR_TABLE[d][m] = static_cast<int>(params.lmrBase / 100.0 + std::log(d) * std::log(m) / (params.lmrDivisor / 100.0));
+                LMR_TABLE[d][m] = static_cast<int>(1024 * (params.lmrBase / 100.0 + std::log(d) * std::log(m) / (params.lmrDivisor / 100.0)));
             }
         }
     }
@@ -261,7 +261,7 @@ namespace search {
             pickMove(moves, scores, i);
             Move m = moves[i];
 
-            if(!inCheck && board.see(m) < 0) continue;
+            if(!inCheck && !board.seeGE(m, 0)) continue;
             
             int victim = m.flag & EN_PASSANT ? PAWN : board.pieceAt(m.to);
             if(!inCheck && (m.flag & CAPTURE) &&  !(m.flag & PROMOTION) && standpat + PIECE_VALUES[victim] + params.deltaMargin < alpha)
@@ -350,6 +350,13 @@ namespace search {
         int staticEval = inCheck ? NO_EVAL : correctEval(board, rawEval);
         info.evalStack[ply] = staticEval;
 
+
+        //razoring
+        if(!inCheck && !excluding && ply > 0 && !pvNode && depth <= 3 && std::abs(alpha) < MATE - 1000 && staticEval + params.razorMargin * depth < alpha){
+            int qs = quiescence(board, alpha, beta, ply, info, table);
+            if(qs <= alpha)
+                return qs;
+            }
         //improving heuristic for pruning non improving lines
         int improving = false;
         if(!inCheck && ply >= 2 && info.evalStack[ply - 2] != NO_EVAL)
@@ -367,6 +374,7 @@ namespace search {
         int us = board.sideToMove();
         if(!pvNode && !excluding && allowNull && ply > 0 && depth >= 3 && beta < MATE - 1000 
                 && board.hasNonPawnMaterial(us) && !inCheck && staticEval >= beta){
+            info.doubleExt[ply + 1] = info.doubleExt[ply];
             int R = params.nullMoveReduction + depth / 3 + std::min((staticEval - beta) / 200, 3);
             info.stackPiece[ply] = -1;
             NullUndo undo = board.makeNullMove();
@@ -421,19 +429,24 @@ namespace search {
 
             bool givesCheck = moveGivesCheck(board, m);
 
+            int histScore = quiet ? quietScore(board, m, info, prev1Piece, prev1To, prev2Piece, prev2To) : 0;
+
             if(quiet){
                 quietMoves++;
 
 
-                //late move pruning / futility pruning
+                //late move pruning / futility pruning /history pruning
                 if(ply > 0 && !pvNode && !inCheck && !givesCheck && legal > 1 && alpha > -MATE + 1000){
                     bool lmp = depth <= 3 && quietMoves > (params.lmpBase + depth * depth) / (improving ? 1  : 2);
-                    bool fp = depth <= 2 && staticEval + params.futilityMargin * depth <= alpha;
-                    if(lmp || fp){
+                    bool fp = depth <= 8 && staticEval + params.fpBase + params.fpMult * depth <= alpha;
+                    
+                    if(lmp || fp ){
                         skipQuiets = true;
                         picker.skipQuiets();
                         continue;
                     }
+                    if(depth <= 4 && histScore < -params.histPruneMargin * depth)
+                        continue;
                 }
             }
             int extension = 0;
@@ -446,18 +459,26 @@ namespace search {
                     int s = negamaxImpl<DATAGEN>(board, singularDepth, singularBeta - 1, singularBeta,
                                                  ply, info, table, false, ttMove);
                     if(info.stopped) return 0;
-                    if(s < singularBeta)
+                    if(s < singularBeta){
                         extension = 1;
-                    else if(singularBeta >= beta)
-                        return singularBeta;   // multi-cut
+                        if(!pvNode && info.doubleExt[ply] < params.doubleExtLimit){
+                            int db = singularBeta - params.doubleMargin;
+                            int s2 = negamaxImpl<DATAGEN>(board, singularDepth, db - 1, db, ply, info, table, false, ttMove);
+                            if(info.stopped) return 0;
+                            if(s2 < db) extension = 2;
+                        }
+                    }else if(singularBeta >= beta){
+                        return beta;   // multi-cut
+                    }
+                    else if(ttScore >= beta)
+                        extension = -1;
                 }
             }
-
+            info.doubleExt[ply + 1] = info.doubleExt[ply] + (extension >= 2); 
             info.stackPiece[ply] = pieceIndex(us, board.pieceAt(m.from));
             info.stackTo[ply] = m.to;
             uint64_t nodeBefore = info.nodes;
 
-            int histScore = quiet ? quietScore(board, m, info, prev1Piece, prev1To, prev2Piece, prev2To) : 0;
             board.makeMove(m);
 
             if(board.isCheck(mover)){
@@ -480,11 +501,11 @@ namespace search {
                 int R = 0;
                 if(depth >= 3 && legal > 3 && quiet && !inCheck && !givesCheck){
                     R = LMR_TABLE[std::min(depth, 63)][std::min(legal, 255)];
-                    R -= histScore / 8192;
-                    R += !pvNode;
+                    R -= histScore * 1024 / params.lmrHistDiv;
+                    R -= pvNode * params.lmrPv;
                     if(!improving)
-                        R++;
-                    R = std::clamp(R, 0, newDepth - 1);
+                        R += params.lmrImproving;
+                    R = std::clamp(R / 1024, 0, newDepth - 1);
                 }
 
                 score = -negamaxImpl<DATAGEN>(board, newDepth - R, -alpha - 1, -alpha, ply + 1, info, table);
@@ -606,6 +627,7 @@ namespace search {
             int beta = i <= 5 ? INF : lastScore + delta;
             int score;
             while(true){
+                info->doubleExt[0] = 0;
                 score = negamaxImpl<DATAGEN>(board, i, alpha, beta, 0, *info, table);
                 if(info->stopped) break;
                 delta *= 2;
