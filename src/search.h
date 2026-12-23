@@ -53,6 +53,10 @@ namespace search {
         int razorMargin = 250;
         int doubleMargin = 20;
         int doubleExtLimit = 6;
+        bool useFP = true;
+        bool useRazoring = true;
+        bool useExtensions = true;
+        bool useHistoryPruning = true;
     };
 
     int getCaptHist(int piece, int color, int to, int victim);

@@ -352,7 +352,7 @@ namespace search {
 
 
         //razoring
-        if(!inCheck && !excluding && ply > 0 && !pvNode && depth <= 3 && std::abs(alpha) < MATE - 1000 && staticEval + params.razorMargin * depth < alpha){
+        if(params.useRazoring && !inCheck && !excluding && ply > 0 && !pvNode && depth <= 3 && std::abs(alpha) < MATE - 1000 && staticEval + params.razorMargin * depth < alpha){
             int qs = quiescence(board, alpha, beta, ply, info, table);
             if(qs <= alpha)
                 return qs;
@@ -438,14 +438,14 @@ namespace search {
                 //late move pruning / futility pruning /history pruning
                 if(ply > 0 && !pvNode && !inCheck && !givesCheck && legal > 1 && alpha > -MATE + 1000){
                     bool lmp = depth <= 3 && quietMoves > (params.lmpBase + depth * depth) / (improving ? 1  : 2);
-                    bool fp = depth <= 8 && staticEval + params.fpBase + params.fpMult * depth <= alpha;
+                    bool fp = params.useFP && depth <= 8 && staticEval + params.fpBase + params.fpMult * depth <= alpha;
                     
                     if(lmp || fp ){
                         skipQuiets = true;
                         picker.skipQuiets();
                         continue;
                     }
-                    if(depth <= 4 && histScore < -params.histPruneMargin * depth)
+                    if(params.useHistoryPruning && depth <= 4 && histScore < -params.histPruneMargin * depth)
                         continue;
                 }
             }
@@ -461,7 +461,7 @@ namespace search {
                     if(info.stopped) return 0;
                     if(s < singularBeta){
                         extension = 1;
-                        if(!pvNode && info.doubleExt[ply] < params.doubleExtLimit){
+                        if(params.useExtensions && !pvNode && info.doubleExt[ply] < params.doubleExtLimit){
                             int db = singularBeta - params.doubleMargin;
                             int s2 = negamaxImpl<DATAGEN>(board, singularDepth, db - 1, db, ply, info, table, false, ttMove);
                             if(info.stopped) return 0;
@@ -470,7 +470,7 @@ namespace search {
                     }else if(singularBeta >= beta){
                         return beta;   // multi-cut
                     }
-                    else if(ttScore >= beta)
+                    else if(params.useExtensions && ttScore >= beta)
                         extension = -1;
                 }
             }

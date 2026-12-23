@@ -127,6 +127,10 @@ namespace uci{
                           << "option name LmrPv type spin default 1024 min 0 max 2048\n"
                           << "option name LmrImproving type spin default 1024 min 0 max 2048\n"
                           << "option name LmrHistDiv type spin default 8192 min 4096 max 16384\n"
+                          << "option name UseFP type check default true\n"
+                          << "option name UseRazoring type check default true\n"
+                          << "option name UseHistoryPruning type check default true\n"
+                          << "option name UseExtensions type check default true\n"
                           << "uciok" << std::endl;
             }
             else if(cmd == "isready") std::cout << "readyok" <<std::endl;
@@ -164,6 +168,10 @@ namespace uci{
                 else if (name == "LmrPv") search::params.lmrPv = std::stoi(value);
                 else if (name == "LmrImproving") search::params.lmrImproving = std::stoi(value);
                 else if (name == "LmrHistDiv") search::params.lmrHistDiv = std::stoi(value);
+                else if (name == "UseFP") search::params.useFP = (value == "true");
+                else if (name == "UseRazoring") search::params.useRazoring = (value == "true");
+                else if (name == "UseHistoryPruning") search::params.useHistoryPruning = (value == "true");
+                else if (name == "UseExtensions") search::params.useExtensions = (value == "true");
                 }
             else if(cmd == "quit") break;
             
