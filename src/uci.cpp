@@ -146,7 +146,7 @@ namespace uci{
                           << "option name CorrWeightMax type spin default 16 min 8 max 32\n"
                           << "option name AspGrowth type spin default 200 min 130 max 300\n"
                           << "option name UseFP type check default true\n"
-                          << "option name UseRazoring type check default true\n"
+                          << "option name UseRazoring type check default false\n"
                           << "option name UseHistoryPruning type check default true\n"
                           << "option name UseExtensions type check default true\n"
                           << "uciok" << std::endl;

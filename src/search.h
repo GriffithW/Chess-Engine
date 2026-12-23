@@ -72,7 +72,7 @@ namespace search {
         int corrWeightMax = 16;
         int aspGrowth = 200;
         bool useFP = true;
-        bool useRazoring = true;
+        bool useRazoring = false;
         bool useExtensions = true;
         bool useHistoryPruning = true;
     };

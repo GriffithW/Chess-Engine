@@ -280,8 +280,7 @@ namespace search {
                 return 0;
             if(score >= beta){
                 uint64_t key = board.hashKey();
-                if(!(ttHit && e.depth > 0))
-                    table.push({key, m, scoreToTT(beta, ply), 0, LOWER}, key);
+                table.push({key, m, scoreToTT(beta, ply), 0, LOWER}, key);
                 return beta;
             }
             if(score > alpha){
@@ -295,8 +294,8 @@ namespace search {
 
         uint64_t key = board.hashKey();
         Bound bound = alpha > oldAlpha ? EXACT : UPPER;
-        if(!(ttHit && e.depth > 0))
-            table.push({key, best, scoreToTT(alpha, ply), 0, bound}, key);
+        table.push({key, best, scoreToTT(alpha, ply), 0, bound}, key);
+
         return alpha;
     }
 
