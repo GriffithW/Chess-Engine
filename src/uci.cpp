@@ -127,6 +127,24 @@ namespace uci{
                           << "option name LmrPv type spin default 1024 min 0 max 2048\n"
                           << "option name LmrImproving type spin default 1024 min 0 max 2048\n"
                           << "option name LmrHistDiv type spin default 8192 min 4096 max 16384\n"
+                          << "option name RfpImproving type spin default 90 min 0 max 160\n"
+                          << "option name NmpDepthDiv type spin default 3 min 2 max 6\n"
+                          << "option name NmpEvalDiv type spin default 200 min 100 max 400\n"
+                          << "option name NmpEvalMax type spin default 3 min 1 max 6\n"
+                          << "option name LmpMult type spin default 100 min 50 max 200\n"
+                          << "option name LmpImpDiv type spin default 200 min 120 max 300\n"
+                          << "option name SeBetaMult type spin default 32 min 16 max 64\n"
+                          << "option name QsSeeMargin type spin default 0 min -50 max 150\n"
+                          << "option name HistMalusMult type spin default 156 min 80 max 300\n"
+                          << "option name HistMalusOffset type spin default 51 min 0 max 150\n"
+                          << "option name HistMalusMax type spin default 1514 min 800 max 2500\n"
+                          << "option name CaptHistMult type spin default 156 min 80 max 300\n"
+                          << "option name CaptHistOffset type spin default 51 min 0 max 150\n"
+                          << "option name CaptHistMax type spin default 1514 min 800 max 2500\n"
+                          << "option name CaptOrderDiv type spin default 8 min 2 max 32\n"
+                          << "option name CaptSeeDiv type spin default 64 min 16 max 256\n"
+                          << "option name CorrWeightMax type spin default 16 min 8 max 32\n"
+                          << "option name AspGrowth type spin default 200 min 130 max 300\n"
                           << "option name UseFP type check default true\n"
                           << "option name UseRazoring type check default true\n"
                           << "option name UseHistoryPruning type check default true\n"
@@ -168,6 +186,24 @@ namespace uci{
                 else if (name == "LmrPv") search::params.lmrPv = std::stoi(value);
                 else if (name == "LmrImproving") search::params.lmrImproving = std::stoi(value);
                 else if (name == "LmrHistDiv") search::params.lmrHistDiv = std::stoi(value);
+                else if (name == "RfpImproving") search::params.rfpImproving = std::stoi(value);
+                else if (name == "NmpDepthDiv") search::params.nmpDepthDiv = std::stoi(value);
+                else if (name == "NmpEvalDiv") search::params.nmpEvalDiv = std::stoi(value);
+                else if (name == "NmpEvalMax") search::params.nmpEvalMax = std::stoi(value);
+                else if (name == "LmpMult") search::params.lmpMult = std::stoi(value);
+                else if (name == "LmpImpDiv") search::params.lmpImpDiv = std::stoi(value);
+                else if (name == "SeBetaMult") search::params.seBetaMult = std::stoi(value);
+                else if (name == "QsSeeMargin") search::params.qsSeeMargin = std::stoi(value);
+                else if (name == "HistMalusMult") search::params.histMalusMult = std::stoi(value);
+                else if (name == "HistMalusMax") search::params.histMalusMax = std::stoi(value);
+                else if (name == "CaptHistMult") search::params.captHistMult = std::stoi(value);
+                else if (name == "CaptHistMax") search::params.captHistMax = std::stoi(value);
+                else if (name == "CaptHistOffset") search::params.captHistOffset = std::stoi(value);
+                else if (name == "HistMalusOffset") search::params.histMalusOffset = std::stoi(value);
+                else if (name == "CaptOrderDiv") search::params.captOrderDiv = std::stoi(value);
+                else if (name == "CaptSeeDiv") search::params.captSeeDiv = std::stoi(value);
+                else if (name == "CorrWeightMax") search::params.corrWeightMax = std::stoi(value);
+                else if (name == "AspGrowth") search::params.aspGrowth = std::stoi(value);
                 else if (name == "UseFP") search::params.useFP = (value == "true");
                 else if (name == "UseRazoring") search::params.useRazoring = (value == "true");
                 else if (name == "UseHistoryPruning") search::params.useHistoryPruning = (value == "true");

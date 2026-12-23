@@ -29,7 +29,7 @@ namespace search {
             int& entry = corrHist[c][board.pawnKey() & (CORR_SIZE - 1)];
 
             int diff = (bestScore - rawEval) * CORR_GRAIN;
-            int weight = std::min(depth + 1, 16);
+            int weight = std::min(depth + 1, params.corrWeightMax);
             entry = (entry * (256 - weight) + diff * weight) / 256;
             entry = std::clamp(entry, -CORR_MAX, CORR_MAX);
         }
@@ -94,7 +94,7 @@ namespace search {
         if(!isCapture(m)) return score;
         int piece = pieceIndex(board.sideToMove(), board.pieceAt(m.from));
         int victim = (m.flag & EN_PASSANT) ? PAWN : board.pieceAt(m.to);
-        return score + MVV[victim] * 16 + captHist[piece][m.to][victim] / 8;
+        return score + MVV[victim] * 16 + captHist[piece][m.to][victim] / params.captOrderDiv;
     }
 
     void updateCaptHist(const Board& board, Move m, int bonus){
@@ -261,7 +261,7 @@ namespace search {
             pickMove(moves, scores, i);
             Move m = moves[i];
 
-            if(!inCheck && !board.seeGE(m, 0)) continue;
+            if(!inCheck && !board.seeGE(m, -params.qsSeeMargin)) continue;
             
             int victim = m.flag & EN_PASSANT ? PAWN : board.pieceAt(m.to);
             if(!inCheck && (m.flag & CAPTURE) &&  !(m.flag & PROMOTION) && standpat + PIECE_VALUES[victim] + params.deltaMargin < alpha)
@@ -280,7 +280,8 @@ namespace search {
                 return 0;
             if(score >= beta){
                 uint64_t key = board.hashKey();
-                table.push({key, m, scoreToTT(beta, ply), 0, LOWER}, key);
+                if(!(ttHit && e.depth > 0))
+                    table.push({key, m, scoreToTT(beta, ply), 0, LOWER}, key);
                 return beta;
             }
             if(score > alpha){
@@ -294,7 +295,8 @@ namespace search {
 
         uint64_t key = board.hashKey();
         Bound bound = alpha > oldAlpha ? EXACT : UPPER;
-        table.push({key, best, scoreToTT(alpha, ply), 0, bound}, key);
+        if(!(ttHit && e.depth > 0))
+            table.push({key, best, scoreToTT(alpha, ply), 0, bound}, key);
         return alpha;
     }
 
@@ -365,7 +367,7 @@ namespace search {
 
         //reverse futility pruning
         
-        if(!excluding && !pvNode && ply > 0 && depth <= 8 && !inCheck && std::abs(beta) < MATE - 1000 && staticEval - params.rfpMargin * (depth - improving) >= beta){
+        if(!excluding && !pvNode && ply > 0 && depth <= 8 && !inCheck && std::abs(beta) < MATE - 1000 && staticEval - params.rfpMargin * depth + params.rfpImproving * improving >= beta){
             return beta;
         }
 
@@ -375,7 +377,7 @@ namespace search {
         if(!pvNode && !excluding && allowNull && ply > 0 && depth >= 3 && beta < MATE - 1000 
                 && board.hasNonPawnMaterial(us) && !inCheck && staticEval >= beta){
             info.doubleExt[ply + 1] = info.doubleExt[ply];
-            int R = params.nullMoveReduction + depth / 3 + std::min((staticEval - beta) / 200, 3);
+            int R = params.nullMoveReduction + depth / params.nmpDepthDiv + std::min((staticEval - beta) / params.nmpEvalDiv, params.nmpEvalMax);
             info.stackPiece[ply] = -1;
             NullUndo undo = board.makeNullMove();
             int score = -negamaxImpl<DATAGEN>(board, depth - R, -beta, -beta + 1, ply + 1, info, table, false);
@@ -437,7 +439,7 @@ namespace search {
 
                 //late move pruning / futility pruning /history pruning
                 if(ply > 0 && !pvNode && !inCheck && !givesCheck && legal > 1 && alpha > -MATE + 1000){
-                    bool lmp = depth <= 3 && quietMoves > (params.lmpBase + depth * depth) / (improving ? 1  : 2);
+                    bool lmp = depth <= 3 && quietMoves > (params.lmpBase * 100 + params.lmpMult * depth * depth) / (improving ? 100  : params.lmpImpDiv);
                     bool fp = params.useFP && depth <= 8 && staticEval + params.fpBase + params.fpMult * depth <= alpha;
                     
                     if(lmp || fp ){
@@ -454,7 +456,7 @@ namespace search {
                && e.depth >= depth - 3 && (e.bound == LOWER || e.bound == EXACT)){
                 int ttScore = scoreFromTT(e.score, ply);
                 if(std::abs(ttScore) < MATE - 1000){
-                    int singularBeta = ttScore - 2 * depth;
+                    int singularBeta = ttScore - params.seBetaMult * depth / 16;
                     int singularDepth = (depth - 1) / 2;
                     int s = negamaxImpl<DATAGEN>(board, singularDepth, singularBeta - 1, singularBeta,
                                                  ply, info, table, false, ttMove);
@@ -540,17 +542,19 @@ namespace search {
 
 
                 int bonus = std::min(params.histMult * depth - params.histOffset, params.histMax);
+                int malus = std::min(params.histMalusMult * depth - params.histMalusOffset, params.histMalusMax);
+                int cBonus = std::min(params.captHistMult * depth - params.captHistOffset, params.captHistMax);
                 if(quiet){
                     if(ply < MAX_PLY) storeKiller(info, ply, m);
-                        updateQuietStats(info, board, m, bonus, prev1Piece, prev1To, prev2Piece, prev2To);
+                    updateQuietStats(info, board, m, bonus, prev1Piece, prev1To, prev2Piece, prev2To);
                     for(int j = 0; j < quietsTried; j++)
-                        updateQuietStats(info, board, quietList[j], -bonus, prev1Piece, prev1To, prev2Piece, prev2To);
+                        updateQuietStats(info, board, quietList[j], -malus, prev1Piece, prev1To, prev2Piece, prev2To);
                 }
                 else{
-                    updateCaptHist(board, m, bonus);
+                    updateCaptHist(board, m, cBonus);
                 }
                 for(int j = 0; j < capturesTried; j++){
-                    updateCaptHist(board, captureList[j], -bonus);
+                    updateCaptHist(board, captureList[j], -cBonus);
                 }
 
                 if(!excluding && !inCheck && quiet && beta > staticEval && std::abs(beta) < MATE - 1000)
@@ -630,7 +634,7 @@ namespace search {
                 info->doubleExt[0] = 0;
                 score = negamaxImpl<DATAGEN>(board, i, alpha, beta, 0, *info, table);
                 if(info->stopped) break;
-                delta *= 2;
+                delta = delta * params.aspGrowth / 100;
                 if(score <= alpha && alpha > -INF) alpha = delta > 1000 ? -INF : score - delta;
                 else if(score >= beta ) beta = delta > 1000 ? INF : score + delta;
                 else break;
