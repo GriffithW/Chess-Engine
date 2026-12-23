@@ -481,6 +481,7 @@ namespace search {
                 if(depth >= 3 && legal > 3 && quiet && !inCheck && !givesCheck){
                     R = LMR_TABLE[std::min(depth, 63)][std::min(legal, 255)];
                     R -= histScore / 8192;
+                    R += !pvNode;
                     if(!improving)
                         R++;
                     R = std::clamp(R, 0, newDepth - 1);
