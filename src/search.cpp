@@ -10,6 +10,9 @@ constexpr int INF  = 1'000'000;
 namespace search {
     namespace {
         int contHist[12][64][12][64];
+        int captHist[12][64][6];
+        int history[2][64][64]{};
+        constexpr int MVV[6] = { 100, 300, 320, 500, 900, 0 };
         constexpr int CORR_SIZE = 16384;
         constexpr int CORR_GRAIN = 256;
         constexpr int CORR_MAX = 64 * CORR_GRAIN;
@@ -34,6 +37,8 @@ namespace search {
     void clearHistory(){
         std::memset(contHist, 0, sizeof(contHist));
         std::memset(corrHist, 0, sizeof(corrHist));
+        std::memset(history, 0, sizeof(history));
+        std::memset(captHist, 0, sizeof(captHist));
     }
     int pieceIndex(int color, int type){ return (color == WHITE ? 0 : 6) + type;}
     int LMR_TABLE[64][256];
@@ -71,13 +76,26 @@ namespace search {
         info.killers[ply][0] = m;
     }
 
-    int scoreCapture(Board& board, const Move& m) {
-        int victim = (m.flag & EN_PASSANT) ? PAWN : board.pieceAt(m.to);
-        return victim * 10 - board.pieceAt(m.from);
-    }   
 
     void gravity(int& h, int bonus){
         h += bonus - h * std::abs(bonus) / 16384;
+    }
+    
+    bool isCapture(Move m) { return m.flag & (CAPTURE | EN_PASSANT); }
+
+    int noisyScore(const Board& board, Move m){
+        int score = ((m.flag & PROMOTION) && m.promotion == QUEEN) ? 100'000 : 0;
+        if(!isCapture(m)) return score;
+        int piece = pieceIndex(board.sideToMove(), board.pieceAt(m.from));
+        int victim = (m.flag & EN_PASSANT) ? PAWN : board.pieceAt(m.to);
+        return score + MVV[victim] * 16 + captHist[piece][m.to][victim] / 8;
+    }
+
+    void updateCaptHist(const Board& board, Move m, int bonus){
+        if (!isCapture(m)) return;
+        int piece = pieceIndex(board.sideToMove(), board.pieceAt(m.from));
+        int victim = (m.flag & EN_PASSANT) ? PAWN : board.pieceAt(m.to);
+        gravity(captHist[piece][m.to][victim], bonus); 
     }
 
     int quietScore(const Board& board, Move m, const SearchInfo& info, int p1Piece, int p1To, int p2Piece, int p2To){
@@ -85,7 +103,7 @@ namespace search {
         int c = (us == WHITE) ? 0 : 1;
         int piece = pieceIndex(us, board.pieceAt(m.from));
 
-        int score = info.history[c][m.from][m.to];
+        int score = history[c][m.from][m.to];
         if(p1Piece >= 0) score += contHist[p1Piece][p1To][piece][m.to];
         if(p2Piece >= 0) score += contHist[p2Piece][p2To][piece][m.to];
         return score;
@@ -97,28 +115,12 @@ namespace search {
         int c = (us == WHITE) ? 0 : 1;
         int piece = pieceIndex(us, board.pieceAt(m.from));
 
-        gravity(info.history[c][m.from][m.to], bonus);
+        gravity(history[c][m.from][m.to], bonus);
         if(p1Piece >= 0) gravity(contHist[p1Piece][p1To][piece][m.to], bonus);
         if(p2Piece >= 0) gravity(contHist[p2Piece][p2To][piece][m.to], bonus);
     }
 
 
-    int scoreMove(Board& board, const Move& m, const Move& ttMove, int ply, const SearchInfo& info) {
-    if (m == ttMove)                                  return 1'000'000;   
-    if ((m.flag & PROMOTION) && m.promotion == QUEEN) return 200'000;     
-    if (m.flag & CAPTURE)                             return (board.see(m) >= 0 ? 1 : -1) * 100'000 + scoreCapture(board, m);
-    if (ply < MAX_PLY) {
-        if (m == info.killers[ply][0])                return 90'000;      
-        if (m == info.killers[ply][1])                return 80'000;
-    }
-    int c = (board.sideToMove() == WHITE) ? 0 : 1;
-    int prev1Piece = (ply >= 1) ? info.stackPiece[ply - 1] : -1;
-    int prev1To = (ply >= 1) ? info.stackTo[ply - 1] : 0;
-    int prev2Piece = (ply >= 2) ? info.stackPiece[ply - 2] : -1;
-    int prev2To = (ply >= 2) ? info.stackTo[ply - 2] : 0;
-
-    return quietScore(board, m, info, prev1Piece, prev1To, prev2Piece, prev2To);
-    }
 
     std::string pvString(const SearchInfo& info){
         std::string s;
@@ -356,7 +358,9 @@ namespace search {
         Move quietList[64];
         int quietsTried = 0;
         bool skipQuiets = false;
-
+        
+        Move captureList[32];
+        int capturesTried = 0;
 
         Move m;
         while(!((m = picker.next()) == Move{})){
@@ -381,6 +385,8 @@ namespace search {
 
             if(quiet){
                 quietMoves++;
+
+
                 //late move pruning / futility pruning
                 if(ply > 0 && !pvNode && !inCheck && !givesCheck && legal > 1 && alpha > -MATE + 1000){
                     bool lmp = depth <= 3 && quietMoves > (params.lmpBase + depth * depth) / (improving ? 1  : 2);
@@ -413,6 +419,7 @@ namespace search {
             info.stackTo[ply] = m.to;
             uint64_t nodeBefore = info.nodes;
 
+            int histScore = quiet ? quietScore(board, m, info, prev1Piece, prev1To, prev2Piece, prev2To) : 0;
             board.makeMove(m);
 
             if(board.isCheck(mover)){
@@ -435,6 +442,7 @@ namespace search {
                 int R = 0;
                 if(depth >= 3 && legal > 3 && quiet && !inCheck && !givesCheck){
                     R = LMR_TABLE[std::min(depth, 63)][std::min(legal, 255)];
+                    //R -= histScore / 8192;
                     if(!improving)
                         R++;
                     R = std::clamp(R, 0, newDepth - 1);
@@ -469,13 +477,22 @@ namespace search {
                         info.pvTable[0][j] = info.pvTable[1][j];
                     info.pvLength[0] = std::max(info.pvLength[1], 1);
                 }
+
+
+                int bonus = std::min(params.histMult * depth - params.histOffset, params.histMax);
                 if(quiet){
                     if(ply < MAX_PLY) storeKiller(info, ply, m);
-                    int bonus = std::min(params.histMult * depth - params.histOffset, params.histMax);
-                    updateQuietStats(info, board, m, bonus, prev1Piece, prev1To, prev2Piece, prev2To);
+                        updateQuietStats(info, board, m, bonus, prev1Piece, prev1To, prev2Piece, prev2To);
                     for(int j = 0; j < quietsTried; j++)
                         updateQuietStats(info, board, quietList[j], -bonus, prev1Piece, prev1To, prev2Piece, prev2To);
                 }
+                else{
+                    updateCaptHist(board, m, bonus);
+                }
+                for(int j = 0; j < capturesTried; j++){
+                    updateCaptHist(board, captureList[j], -bonus);
+                }
+
                 if(!excluding && !inCheck && quiet && beta > staticEval && std::abs(beta) < MATE - 1000)
                     updateCorrection(board, depth, beta, rawEval);
 
@@ -487,7 +504,7 @@ namespace search {
 
             if(quiet && quietsTried < 64)
                 quietList[quietsTried++] = m;
-
+            else if(!quiet && capturesTried < 32) captureList[capturesTried++] = m;
 
             if(score > alpha){
                 best = m;

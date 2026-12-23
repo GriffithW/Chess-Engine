@@ -20,7 +20,6 @@ namespace search {
         std::chrono::steady_clock::time_point start;
         int timeLimitMs = 0;
         Move killers[MAX_PLY][2]{};
-        int history[2][64][64]{};
         int evalStack[MAX_PLY + 4];
         int stackPiece[MAX_PLY + 4];
         int stackTo[MAX_PLY + 4];
@@ -51,7 +50,6 @@ namespace search {
     void initLMR();
     void checkTime(SearchInfo& info);
     void clearHistory();
-    int scoreCapture(Board& board, const Move& m);
     template <bool DATAGEN>
     int negamaxImpl(Board& board, int depth, int alpha, int beta, int ply, SearchInfo& info, TranspositionTable& table, bool allowNull = true, Move excluded = Move{});
 
@@ -62,6 +60,8 @@ namespace search {
     int quietScore(const Board& board, Move m, const SearchInfo& info, int p1Piece, int p1To, int p2Piece, int p2To);
     int qsearchScore(Board& board);
     void pickMove(MoveList& moves, int scores[], int start);
+    int noisyScore(const Board& board, Move m);
+
     template<bool DATAGEN>
     Move searchImpl(Board& board, int softMs, int hardMs, int depth, TranspositionTable& table, uint64_t* nodesOut = nullptr, int maxNodes = 0, int* evalOut = nullptr);
 

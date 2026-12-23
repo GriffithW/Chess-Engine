@@ -18,8 +18,7 @@ Move MovePicker::next(){
             case GEN_NOISY:
                 movegen::generateMoves(board, noisy, NOISY);
                 for(int i = 0; i < noisy.count; i++)
-                    noisyScores[i] = search::scoreCapture(board, noisy[i]) 
-                    + ((noisy[i].flag & PROMOTION) && noisy[i].promotion == QUEEN ? 100'000 : 0);
+                    noisyScores[i] = search::noisyScore(board, noisy[i]);
                 idx = 0;
                 stage = GOOD_NOISY;
                 [[fallthrough]];
@@ -29,7 +28,7 @@ Move MovePicker::next(){
                     search::pickMove(noisy, noisyScores, idx);
                     Move m = noisy[idx++];
                     if (m == ttMove) continue;
-                    if (!(m.flag & PROMOTION) && !board.seeGE(m, 0)) { bad[badCount++] = m; continue;}
+                    if (!(m.flag & PROMOTION) && !board.seeGE(m, /*-noisyScores[idx - 1]*/ 0)) { bad[badCount++] = m; continue;}
                     return m;
                 }
                 stage = KILLER1;
