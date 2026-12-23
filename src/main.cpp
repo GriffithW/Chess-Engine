@@ -167,6 +167,7 @@ int main(int argc, char* argv[]){
     }
 
     
+    
     if (argc > 1 && std::string(argv[1]) == "bench") {
         int depth = argc > 2 ? std::atoi(argv[2]) : 14;
         bench(depth > 0 ? depth : 14);
