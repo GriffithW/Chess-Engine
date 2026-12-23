@@ -187,7 +187,7 @@ void add(Accumulator& acc, int color, int type, int sq){
 #else
     namespace {
     alignas(64) const unsigned char EMBEDDED[] = {
-        #embed "../nets/net.bin"
+        #embed "../nets/net_256_256128.bin"
     };
     }
 #endif

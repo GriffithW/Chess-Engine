@@ -6,6 +6,7 @@
 #include "evaluate.h"
 #include "transpositiontable.h"
 #include <fstream>
+#include "viriformat.h"
 
 const std::string START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
@@ -43,10 +44,7 @@ bool hasLegalMove(Board& board) {
     return false;
 }
 void Datagen::genData(int n, const std::string& path, uint64_t seed){
-    std::vector<std::string> positionsData;
     gen.seed(seed);
-    std::ofstream out(path, std::ios::app);
-    if(!out){ std::cerr << "cannot open " << path << '\n'; return; }
     for(int i = 0; i < n; i++){
         board.loadBoardFromFEN(START_FEN);
         TranspositionTable tt;
@@ -57,50 +55,47 @@ void Datagen::genData(int n, const std::string& path, uint64_t seed){
             if(!playRandomMove()) {noMove = true; break;}
         }
         if(noMove) continue;
+
         int openEval = 0;
         search::searchImpl<true>(board, 0, 0, 10, tt, nullptr, 5000, &openEval);
         if(std::abs(openEval) > 200) continue;
 
-        std::string result;
+        int result = 1;
         int winPlies = 0, drawPlies = 0;
+        ViriWriter writer(path);
+        writer.startGame(board);
+
         for(int ply = 0; ply < 400; ply++){
             
             
             if(!hasLegalMove(board)){
                 result = board.isCheck(board.sideToMove())
-                ? (board.sideToMove() == WHITE ? "0.0" : "1.0")   
-                : "0.5";                                         
+                ? (board.sideToMove() == WHITE ? 0 : 2)   
+                : 1;                                         
                 break;
             }
             int evalOut = 0;
             Move m = search::searchImpl<true>(board, 0, 0, 15, tt, nullptr, 10000, &evalOut);
             int whiteEval = board.sideToMove() == WHITE ? evalOut : -evalOut;
+
             if(m == Move{}) break;
+
             winPlies = std::abs(whiteEval) >= 1000 ? winPlies + 1 : 0;
             drawPlies = std::abs(whiteEval) <= 10 ? drawPlies + 1 : 0;
-            if(winPlies >= 6) { result = whiteEval > 0 ? "1.0" : "0.0"; break;}
-
-            if(ply >= 60 && drawPlies >= 8) { result = "0.5"; break; }
+            if(winPlies >= 6) { result = whiteEval > 0 ? 2 : 0; break;}
+            if(ply >= 60 && drawPlies >= 8) { result = 1; break; }
             
-            if(!(m.flag & CAPTURE) && !(m.flag & PROMOTION) && !board.isCheck(board.sideToMove()) && std::abs(whiteEval) < 2000){
-                positionsData.push_back(board.toFEN());
-                positionsData.back() += " | " + std::to_string(whiteEval);
-            }
+            writer.addMove(board, m, whiteEval);
+            
             board.makeMove(m);
 
             if(board.isRepetition() || board.isFiftyMoves()){
-                result = "0.5"; break;
+                result = 1; break;
             }
         }
         
-        if(result.empty()) result = "0.5";
-
-        for(auto& s : positionsData){
-            s += " | " + result;
-            out << s << '\n';
-        }
-        result = {};
-        positionsData = {};
+        writer.endGame(result);
+        result = 1;
     }
 }
 

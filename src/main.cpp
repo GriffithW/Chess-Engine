@@ -159,7 +159,7 @@ int main(int argc, char* argv[]){
     if(argc >= 4 && std::string(argv[1]) == "datagen"){
         int games = std::stoi(argv[2]);
         int id    = std::stoi(argv[3]);
-        std::string path = "data/gen_" + std::to_string(id) + ".txt";
+        std::string path = "data/gen_" + std::to_string(id) + ".viri";
         uint64_t seed = std::chrono::steady_clock::now().time_since_epoch().count() ^ (id * 0x9E3779B97F4A7C15ull);
         Datagen dg;
         dg.genData(games, path, seed);

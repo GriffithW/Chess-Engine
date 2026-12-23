@@ -80,6 +80,8 @@ public:
     int nnueEval() const;
     bool seeGE(Move m, int threshhold) const;
     bool isPsuedoLegal(Move m) const;
+    int getHalfMoveClock() const {return halfmoveClock;}
+    int getFullMoveNumber() const {return fullmoveNumber;}
 private:
 
     #ifndef NDEBUG
