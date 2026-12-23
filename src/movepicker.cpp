@@ -28,7 +28,10 @@ Move MovePicker::next(){
                     search::pickMove(noisy, noisyScores, idx);
                     Move m = noisy[idx++];
                     if (m == ttMove) continue;
-                    if (!(m.flag & PROMOTION) && !board.seeGE(m, /*-noisyScores[idx - 1]*/ 0)) { bad[badCount++] = m; continue;}
+                    if (!(m.flag & PROMOTION) && 
+                    !board.seeGE(m, -search::getCaptHist(board.pieceAt(m.from), board.sideToMove(), 
+                    m.to, m.flag & EN_PASSANT ? PAWN : board.pieceAt(m.to)) / 64)) 
+                        { bad[badCount++] = m; continue;}
                     return m;
                 }
                 stage = KILLER1;

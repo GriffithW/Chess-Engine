@@ -45,6 +45,8 @@ namespace search {
         int aspirationWindow = 25;
         int deltaMargin = 357;
     };
+
+    int getCaptHist(int piece, int color, int to, int victim);
     std::string pvString(const SearchInfo& info);
     inline SearchParams params;
     void initLMR();

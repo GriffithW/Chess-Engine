@@ -41,6 +41,11 @@ namespace search {
         std::memset(captHist, 0, sizeof(captHist));
     }
     int pieceIndex(int color, int type){ return (color == WHITE ? 0 : 6) + type;}
+
+    int getCaptHist(int piece, int color, int to, int victim){
+        return captHist[pieceIndex(color, piece)][to][victim];
+    }
+    
     int LMR_TABLE[64][256];
     void initLMR(){
         for(int d = 1; d < 64; d++){
@@ -211,7 +216,7 @@ namespace search {
         info.nodes++;
         bool inCheck = board.isCheck(board.sideToMove());
 
-        
+
         int oldAlpha = alpha;
         Move ttMove{};
         Move best{};
