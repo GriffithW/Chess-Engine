@@ -7,6 +7,8 @@
 #include <iostream>
 #if defined(__AVX2__)
 #include <immintrin.h>
+#elif defined(__ARM_NEON)
+#include <arm_neon.h>
 #endif
 #include "board.h"
 
@@ -24,6 +26,7 @@ namespace nnue {
         return rel * 384 + type * 64 + sq;
 
     }
+    
 #if defined(__AVX2__)
 
     void addSub(const int16_t* parent, int16_t* child, const int16_t* addRow, const int16_t* subRow){
@@ -56,7 +59,71 @@ namespace nnue {
         }
     }
 
-    
+    int64_t screluDot(const int16_t* acc, const int16_t* weights){
+        const __m256i zero = _mm256_setzero_si256();
+        const __m256i qa = _mm256_set1_epi16(QA);
+        __m256i sum = _mm256_setzero_si256();
+        for(int i = 0; i < H; i += 16){
+            __m256i v = _mm256_load_si256(reinterpret_cast<const __m256i*>(acc + i));
+            v = _mm256_min_epi16(_mm256_max_epi16(v, zero), qa);
+            __m256i w = _mm256_load_si256(reinterpret_cast<const __m256i*>(weights + i));
+            __m256i vw = _mm256_mullo_epi16(v, w);
+            sum = _mm256_add_epi32(sum, _mm256_madd_epi16(vw, v));
+        }
+
+        __m256i lo  = _mm256_cvtepi32_epi64(_mm256_castsi256_si128(sum));
+        __m256i hi  = _mm256_cvtepi32_epi64(_mm256_extracti128_si256(sum, 1));
+        __m256i s64 = _mm256_add_epi64(lo, hi);
+        __m128i s   = _mm_add_epi64(_mm256_castsi256_si128(s64), _mm256_extracti128_si256(s64, 1));
+        s = _mm_add_epi64(s, _mm_unpackhi_epi64(s, s));
+        return _mm_cvtsi128_si64(s);
+    }
+    #elif defined(__ARM_NEON)
+        void addSub(const int16_t* parent, int16_t* child, const int16_t* addRow, const int16_t* subRow){
+            for(int i = 0; i < H; i += 8){
+                int16x8_t v = vld1q_s16(parent + i);
+                v = vaddq_s16(v, vld1q_s16(addRow + i));
+                v = vsubq_s16(v, vld1q_s16(subRow + i));
+                vst1q_s16(child + i, v);
+            }
+        }
+        void addSubSub(const int16_t* parent, int16_t* child, const int16_t* addRow, const int16_t* subRow1, const int16_t* subRow2){
+            for(int i = 0; i < H; i += 8){
+                int16x8_t v = vld1q_s16(parent + i);
+                v = vaddq_s16(v, vld1q_s16(addRow + i));
+                v = vsubq_s16(v, vld1q_s16(subRow1 + i));
+                v = vsubq_s16(v, vld1q_s16(subRow2 + i));
+                vst1q_s16(child + i, v);
+            }
+        }
+        void addAddSubSub(const int16_t* parent, int16_t* child, const int16_t* addRow1, const int16_t* addRow2, const int16_t* subRow1, const int16_t* subRow2){
+            for(int i = 0; i < H; i += 8){
+                int16x8_t v = vld1q_s16(parent + i);
+                v = vaddq_s16(v, vld1q_s16(addRow1 + i));
+                v = vaddq_s16(v, vld1q_s16(addRow2 + i));
+                v = vsubq_s16(v, vld1q_s16(subRow1 + i));
+                v = vsubq_s16(v, vld1q_s16(subRow2 + i));
+                vst1q_s16(child + i, v);
+            }
+        }
+        int64_t screluDot(const int16_t* acc, const int16_t* weights){
+            const int16x8_t zeros = vdupq_n_s16(0);
+            const int16x8_t qa = vdupq_n_s16(QA);
+            int32x4_t s0 = vdupq_n_s32(0), s1 = s0, s2 = s0, s3 = s0;
+            for(int i = 0; i < H; i += 16){
+                int16x8_t a = vminq_s16(vmaxq_s16(vld1q_s16(acc + i), zeros), qa);
+                int16x8_t b = vminq_s16(vmaxq_s16(vld1q_s16(acc + i + 8), zeros), qa);
+                int16x8_t aw = vmulq_s16(vld1q_s16(weights + i), a);
+                int16x8_t bw = vmulq_s16(vld1q_s16(weights + i + 8), b);
+                s0 = vmlal_s16(s0, vget_low_s16(aw), vget_low_s16(a));
+                s1 = vmlal_high_s16(s1, aw, a);
+                s2 = vmlal_s16(s2, vget_low_s16(bw), vget_low_s16(b));
+                s3 = vmlal_high_s16(s3, bw, b);
+            }
+            return vaddlvq_s32(s0) + vaddlvq_s32(s1) + vaddlvq_s32(s2) + vaddlvq_s32(s3);
+        }
+    #endif
+    #if defined(NNUE_SIMD)
     void apply(const Accumulator& parent, Accumulator& child, const Delta& d){
         for(int p : { WHITE, BLACK}) {
             int pi = pIdx(p);
@@ -83,25 +150,6 @@ namespace nnue {
                                     row(d.subColor[1], d.subType[1], d.subSq[1]));
             }
         }
-    }
-    int64_t screluDot(const int16_t* acc, const int16_t* weights){
-        const __m256i zero = _mm256_setzero_si256();
-        const __m256i qa = _mm256_set1_epi16(QA);
-        __m256i sum = _mm256_setzero_si256();
-        for(int i = 0; i < H; i += 16){
-            __m256i v = _mm256_load_si256(reinterpret_cast<const __m256i*>(acc + i));
-            v = _mm256_min_epi16(_mm256_max_epi16(v, zero), qa);
-            __m256i w = _mm256_load_si256(reinterpret_cast<const __m256i*>(weights + i));
-            __m256i vw = _mm256_mullo_epi16(v, w);
-            sum = _mm256_add_epi32(sum, _mm256_madd_epi16(vw, v));
-        }
-
-        __m256i lo  = _mm256_cvtepi32_epi64(_mm256_castsi256_si128(sum));
-        __m256i hi  = _mm256_cvtepi32_epi64(_mm256_extracti128_si256(sum, 1));
-        __m256i s64 = _mm256_add_epi64(lo, hi);
-        __m128i s   = _mm_add_epi64(_mm256_castsi256_si128(s64), _mm256_extracti128_si256(s64, 1));
-        s = _mm_add_epi64(s, _mm_unpackhi_epi64(s, s));
-        return _mm_cvtsi128_si64(s);
     }
     int evaluate(const Accumulator& acc, int sideToMove, int bucket){
         const int16_t* us = acc.v[pIdx(sideToMove)];
@@ -181,7 +229,7 @@ void add(Accumulator& acc, int color, int type, int sq){
     __asm__(".section __TEXT,__const\n"
             ".p2align 6\n"
             "_net_begin:\n"
-            ".incbin \"nets/net.bin\"\n"
+            ".incbin \"nets/net_256_256128.bin\"\n"
             "_net_end:\n"
             ".text\n");
 #else

@@ -3,6 +3,10 @@
 #include <cstdint>
 #include <string>
 class Board;
+#if defined(__AVX2__) || defined(__ARM_NEON)
+#define NNUE_SIMD
+#endif
+
 namespace nnue{
     constexpr int INPUTS = 768;
     constexpr int H = 256;
@@ -39,7 +43,7 @@ namespace nnue{
 
     int featureIndex(int perspective, int color, int type, int sq);
 
-    #if defined(__AVX2__)
+    #if defined(NNUE_SIMD)
     void addSub(const int16_t* parent, int16_t* child, const int16_t* addRow, const int16_t* subRow);
     void apply(const Accumulator& parent, Accumulator& child, const Delta& d);
     
