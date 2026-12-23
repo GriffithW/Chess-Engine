@@ -16,7 +16,7 @@ class TranspositionTable{
         void resize(int mb);
 
         void push(TTEntry entry, uint64_t hash);
-        
+        bool empty() const {return table.empty();}
 
     private:
         

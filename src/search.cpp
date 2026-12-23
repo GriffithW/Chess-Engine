@@ -63,7 +63,8 @@ namespace search {
     int scoreToTT(int s, int ply)   { return s >  MATE - 1000 ? s + ply : s < -MATE + 1000 ? s - ply : s; }
     int scoreFromTT(int s, int ply) { return s >  MATE - 1000 ? s - ply : s < -MATE + 1000 ? s + ply : s; }
     
-    int scoreMoveQ(Board& board, const Move& m){
+    int scoreMoveQ(Board& board, const Move& m, const Move& ttMove){
+        if(m == ttMove) return 1000;
         if((m.flag & PROMOTION) && m.promotion == QUEEN) return 200;
         if(!(m.flag & CAPTURE)) return 0;
         int victim = (m.flag & EN_PASSANT) ? PAWN : board.pieceAt(m.to);
@@ -199,14 +200,38 @@ namespace search {
         info.nodes = 0;
         info.stopped = false;
         info.timeLimitMs = 0;
-        return quiescence(board, -INF, INF, 0, info);
+        static TranspositionTable tt;
+        if(tt.empty()) tt.resize(1);
+        return quiescence(board, -INF, INF, 0, info, tt);
     }
-    int quiescence(Board& board, int alpha, int beta, int ply, SearchInfo& info){
+    int quiescence(Board& board, int alpha, int beta, int ply, SearchInfo& info, TranspositionTable& table){
         if ((info.nodes & 2047) == 0) checkTime(info);   // check the clock every 2048 nodes
         if (info.stopped) return 0;
 
         info.nodes++;
         bool inCheck = board.isCheck(board.sideToMove());
+
+        
+        int oldAlpha = alpha;
+        Move ttMove{};
+        Move best{};
+        const uint64_t k = board.hashKey();
+        const TranspositionTable::TTEntry e = table.slot(k);
+        const bool ttHit = (e.key == k);
+
+        if(ttHit){
+            best = e.best;
+            ttMove = e.best;
+        }
+        if(ply > 0 && ttHit){
+            int s = scoreFromTT(e.score, ply);
+            if(e.bound == EXACT)
+                return std::clamp(s, alpha, beta);
+            if(e.bound == LOWER && s >= beta)
+                return beta;
+            if(e.bound == UPPER && s <= alpha)
+                return alpha;
+        }
 
         int standpat;
         if(!inCheck){
@@ -217,7 +242,6 @@ namespace search {
                 alpha = standpat;
             
         }
-
         MoveList moves;
         movegen::generateMoves(board, moves, inCheck ? ALL_MOVES : CAPTURES_ONLY);
 
@@ -225,7 +249,7 @@ namespace search {
         int legal = 0;
         int scores[256];
         for(int i = 0; i < moves.count; ++i){
-            scores[i] = scoreMoveQ(board, moves[i]);
+            scores[i] = scoreMoveQ(board, moves[i], ttMove);
         }
 
         for(int i = 0; i < moves.count; ++i){
@@ -245,19 +269,27 @@ namespace search {
             }
 
             legal++;
-            int score = -quiescence(board, -beta, -alpha, ply + 1, info);
+            int score = -quiescence(board, -beta, -alpha, ply + 1, info, table);
             board.unmakeMove(m);
             if(info.stopped)
                 return 0;
-            if(score >= beta)
+            if(score >= beta){
+                uint64_t key = board.hashKey();
+                table.push({key, m, scoreToTT(beta, ply), 0, LOWER}, key);
                 return beta;
-            if(score > alpha)
+            }
+            if(score > alpha){
                 alpha = score;
+                best = m;
+            }
 
         }
         if(inCheck && legal == 0)  
             return -MATE + ply;
 
+        uint64_t key = board.hashKey();
+        Bound bound = alpha > oldAlpha ? EXACT : UPPER;
+        table.push({key, best, scoreToTT(alpha, ply), 0, bound}, key);
         return alpha;
     }
 
@@ -282,7 +314,7 @@ namespace search {
         //check extension
         depth = inCheck ? depth + 1 : depth;
 
-        if(depth <= 0) return quiescence(board, alpha, beta, ply, info);
+        if(depth <= 0) return quiescence(board, alpha, beta, ply, info, table);
         
         //Transpotion table look up
         Move ttMove{};
@@ -542,6 +574,9 @@ namespace search {
 
         return alpha;
     }
+
+
+
         template<bool DATAGEN>
     Move searchImpl(Board& board, int softMs, int hardMs, int maxDepth, TranspositionTable& table, uint64_t* nodesOut, int maxNodes, int* evalOut){
         auto info = std::make_unique<SearchInfo>();

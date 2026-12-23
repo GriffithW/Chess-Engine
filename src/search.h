@@ -56,7 +56,7 @@ namespace search {
     inline int negamax(Board& board, int depth, int alpha, int beta, int ply, SearchInfo& info, TranspositionTable& table, bool allowNull = true, Move excluded = Move{}){
         return negamaxImpl<false>(board, depth, alpha, beta, ply, info, table, allowNull, excluded);
     }
-    int quiescence(Board& board, int alpha, int beta, int ply, SearchInfo& info);
+    int quiescence(Board& board, int alpha, int beta, int ply, SearchInfo& info, TranspositionTable& table);
     int quietScore(const Board& board, Move m, const SearchInfo& info, int p1Piece, int p1To, int p2Piece, int p2To);
     int qsearchScore(Board& board);
     void pickMove(MoveList& moves, int scores[], int start);
