@@ -328,11 +328,12 @@ namespace search {
 
         //null move pruning
         int us = board.sideToMove();
-        if(!excluding && allowNull && ply > 0 && depth >= 3 && beta < MATE - 1000 
+        if(!pvNode && !excluding && allowNull && ply > 0 && depth >= 3 && beta < MATE - 1000 
                 && board.hasNonPawnMaterial(us) && !inCheck && staticEval >= beta){
+            int R = params.nullMoveReduction + depth / 3 + std::min((staticEval - beta) / 200, 3);
             info.stackPiece[ply] = -1;
             NullUndo undo = board.makeNullMove();
-            int score = -negamaxImpl<DATAGEN>(board, depth - params.nullMoveReduction, -beta, -beta + 1, ply + 1, info, table, false);
+            int score = -negamaxImpl<DATAGEN>(board, depth - R, -beta, -beta + 1, ply + 1, info, table, false);
             board.unmakeNullMove(undo);
             if(info.stopped) return 0;
             if constexpr (DATAGEN){
