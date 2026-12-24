@@ -43,7 +43,7 @@ namespace search {
         X(lmpMult, "LmpMult", 106,  50,  200) \
         X(lmpImpDiv, "LmpImpDiv", 196,  120,  300) \
         X(seBetaMult, "SeBetaMult", 32,  16,  64) \
-        X(qsSeeMargin, "QsSeeMargin", 13,  -50,  150) \
+        X(qsSeeMargin, "QsSeeMargin", -13,  -50,  150) \
         X(histMalusMult, "HistMalusMult", 156,  80,  300) \
         X(histMalusOffset, "HistMalusOffset", 51,  0, 150) \
         X(histMalusMax, "HistMalusMax", 1514,  800,  2500) \
