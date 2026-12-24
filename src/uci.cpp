@@ -4,6 +4,7 @@
 #include <algorithm>
 #include "datagen.h"
 #include "history.h"
+#include "fathom/tbprobe.h"
 
 const std::string START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 namespace uci{
@@ -107,7 +108,8 @@ namespace uci{
                           << "id author Griffith\n"
                           << "option name Hash type spin default 16 min 1 max 4096\n"
                           << "option name Threads type spin default 1 min 1 max 1\n"
-                          << "option name Move Overhead type spin default 100 min 0 max 5000\n";
+                          << "option name Move Overhead type spin default 100 min 0 max 5000\n"
+                          << "option name SyzygyPath type string default <empty>\n";
                           #define X(var, name, def, lo, hi) \
                           std::cout << "option name " << name << " type spin default " << def << " min " << lo << " max " << hi << "\n";
                           SEARCH_PARAMS(X)
@@ -139,7 +141,11 @@ namespace uci{
                 else if (name == "UseRazoring") search::params.useRazoring = (value == "true");
                 else if (name == "UseHistoryPruning") search::params.useHistoryPruning = (value == "true");
                 else if (name == "UseExtensions") search::params.useExtensions = (value == "true");
-
+                else if (name == "SyzygyPath"){
+                    if(value.empty() || value == "<empty>") tb_init("");
+                    else tb_init(value.c_str());
+                    std::cout << "info string Syzygy " << TB_LARGEST << "-man loaded" << std::endl;
+                }
                 if(name == "LmrBase" || name == "LmrDivisor") search::initLMR();
                 }
             else if(cmd == "quit") break;
