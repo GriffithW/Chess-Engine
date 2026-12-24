@@ -13,8 +13,6 @@ class History {
         int quietScore(Move m, const StackEntry* ss) const;
         void clearHistory();
         void updateCorrection(int depth, int bestScore, int rawEval);
-        int scoreToTT(int s, int ply);
-        int scoreFromTT(int s, int ply);
         int correctEval(int rawEval);
         int noisyScore(Move m) const;
         void updateQuietStats(Move m, int bonus, StackEntry* ss);

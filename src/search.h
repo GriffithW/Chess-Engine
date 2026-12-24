@@ -17,7 +17,7 @@ namespace search {
     #define SEARCH_PARAMS(X) \
         X(rfpMargin, "RfpMargin", 90, 20, 200) \
         X(fpBase, "fpBase", 120, 40,  250) \
-        X(fpMult, "fpMult", 90,  40,  160) \
+        X(fpMult, "fpMult", 87,  40,  160) \
         X(seeQuietMargin, "SeeQuietMargin", 45,  15,  120) \
         X(seeCaptureMargin, "SeeCaptureMargin", 18,  5,  60) \
         X(lmrBase, "LmrBase", 76,  25,  150) \
@@ -28,7 +28,7 @@ namespace search {
         X(histOffset, "HistOffset", 51,  0,  150) \
         X(histMax, "HistMax", 1514,  800,  2500) \
         X(aspirationWindow, "AspirationWindow", 25,  10,  150) \
-        X(deltaMargin, "DeltaMargin", 357,  50,  800) \
+        X(deltaMargin, "DeltaMargin", 407,  50,  800) \
         X(histPruneMargin, "HistPruneMargin", 2048,  1000,  4000) \
         X(razorMargin, "RazorMargin", 250,  100,  450) \
         X(doubleMargin, "DoubleMargin", 20,  5,  50) \
@@ -40,10 +40,10 @@ namespace search {
         X(nmpDepthDiv, "NmpDepthDiv", 3,  2,  6) \
         X(nmpEvalDiv, "NmpEvalDiv", 200,  100,  400) \
         X(nmpEvalMax, "NmpEvalMax", 3,  1,  6) \
-        X(lmpMult, "LmpMult", 100,  50,  200) \
-        X(lmpImpDiv, "LmpImpDiv", 200,  120,  300) \
+        X(lmpMult, "LmpMult", 106,  50,  200) \
+        X(lmpImpDiv, "LmpImpDiv", 196,  120,  300) \
         X(seBetaMult, "SeBetaMult", 32,  16,  64) \
-        X(qsSeeMargin, "QsSeeMargin", 0,  -50,  150) \
+        X(qsSeeMargin, "QsSeeMargin", 13,  -50,  150) \
         X(histMalusMult, "HistMalusMult", 156,  80,  300) \
         X(histMalusOffset, "HistMalusOffset", 51,  0, 150) \
         X(histMalusMax, "HistMalusMax", 1514,  800,  2500) \
