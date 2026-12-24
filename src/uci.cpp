@@ -3,6 +3,7 @@
 #include <random>
 #include <algorithm>
 #include "datagen.h"
+#include "history.h"
 
 const std::string START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 namespace uci{
@@ -52,7 +53,7 @@ namespace uci{
             }
         }
 
-        void handleGo(Board& board, std::istringstream& ss){
+        void handleGo(Board& board, std::istringstream& ss, Searcher& searcher){
             int wtime = 0, btime = 0, winc = 0, binc = 0, depth = 0, movetime = 0, movestogo = 0;
             std::string token;
             while(ss >> token){
@@ -82,19 +83,20 @@ namespace uci{
                 hard = std::max(1, hard);
             }
             int maxDepth = depth ? depth : 64;
-
-
-            Move best = search::search(board, soft, hard, maxDepth, tt);
+        
+            SearchLimits limits = {soft, hard, maxDepth, 0};
+            SearchResult res = searcher.search(board, limits);
+            Move best = res.best;
             std::cout << "bestmove " << moveToString(best) << std::endl;
         }
     }
 
     void uciLoop(){
-        Board board;                                            
+        Board board;                               
         board.loadBoardFromFEN(START_FEN);
         tt.resize(16);
         std::string line;
-
+        auto searcher = std::make_unique<Searcher>(&tt, board);
         while(std::getline(std::cin, line)){
             std::istringstream ss(line);
             std::string cmd;
@@ -117,9 +119,9 @@ namespace uci{
                           << "uciok" << std::endl;
             }
             else if(cmd == "isready") std::cout << "readyok" <<std::endl;
-            else if(cmd == "ucinewgame") {board.loadBoardFromFEN(START_FEN); tt.resize(mb); search::clearHistory();}
+            else if(cmd == "ucinewgame") {board.loadBoardFromFEN(START_FEN); tt.resize(mb); searcher->clearHist();}
             else if(cmd == "position") handlePosition(board, ss);
-            else if(cmd == "go") handleGo(board, ss);
+            else if(cmd == "go") handleGo(board, ss, *searcher);
             else if (cmd == "setoption") {
                 std::string token, name, value;
                 ss >> token;                                  

@@ -17,6 +17,8 @@
 #include "search.h"
 #include "evaluate.h"
 #include "datagen.h"
+#include "history.h"
+
 int nodes = 0;
 void testMakeUnmake(Board& board, int depth) {
     if (depth == 0) return;
@@ -109,21 +111,21 @@ void bench(int depth) {
         "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
         "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1",
     };
-
+    Board board;
+    TranspositionTable table; 
     uint64_t totalNodes = 0;
     double totalSeconds = 0;
-
+    auto s = std::make_unique<Searcher>(&table, board);
     for (const std::string& fen : positions) {
-        Board board;
         board.loadBoardFromFEN(fen);
-        TranspositionTable table;        // fresh table, so positions don't affect each other
         table.resize(16);
-
+        search::initLMR();
         uint64_t searched = 0;
         auto start = std::chrono::steady_clock::now();
-        search::search(board, 0, 0, depth, table, &searched);
+        
+        SearchResult res = s->search(board, {0, 0, depth, 0});
         std::chrono::duration<double> elapsed = std::chrono::steady_clock::now() - start;
-
+        searched = res.nodes;
         totalNodes += searched;
         totalSeconds += elapsed.count();
     }
@@ -143,12 +145,15 @@ int main(int argc, char* argv[]){
     #ifdef NDEBUG
         //std::cout << "Release build\n";
     #else
-        std::cout << "Debug build\n";
+        std::cout << "Debug1 build\n";
     #endif
-    if(!tb_init("syzygy")) std::cerr << "info string failed to initialize Syzgy\n";
-    std::cerr << "TB largest: " << TB_LARGEST << "\n";
+    //if(!tb_init("syzygy")) std::cerr << "info string failed to initialize Syzgy\n";
+    //std::cerr << "TB largest: " << TB_LARGEST << "\n";
+    
+    
     evaluate::initPassedMasks();
-    search::initLMR();
+    
+    
     nnue::loadEmbedded();
     //auto start = std::chrono::steady_clock::now();
     Board board;
@@ -158,7 +163,6 @@ int main(int argc, char* argv[]){
     board.loadBoardFromFEN("rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8");
     //board.print();
     attacks::init();
-
     if(argc >= 4 && std::string(argv[1]) == "datagen"){
         int games = std::stoi(argv[2]);
         int id    = std::stoi(argv[3]);
@@ -248,3 +252,5 @@ int main(int argc, char* argv[]){
 // 21..34 | ForEach-Object {
 //     Start-Process versions\engine_v12DATAGEN.exe -ArgumentList "datagen 1000000 $_" -WorkingDirectory $PWD -WindowStyle Hidden
 // }
+
+

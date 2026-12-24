@@ -12,7 +12,8 @@ endif()
 add_library(engine_core STATIC src/board.cpp src/movegen.cpp
   src/attacks.cpp src/uci.cpp src/search.cpp src/evaluate.cpp src/transpositiontable.cpp src/datagen.cpp src/nnue.cpp
   src/movepicker.cpp
-  src/viriformat.cpp src/tbprobe_wrap.cpp)
+  src/viriformat.cpp src/tbprobe_wrap.cpp
+  src/history.cpp)
 option(NATIVE "Optimize for this PC's CPU" ON)
 if(NATIVE AND NOT MSVC)
   target_compile_options(engine_core PUBLIC -march=native)
@@ -23,9 +24,9 @@ target_include_directories(engine_core PUBLIC src src/fathom)
 
 add_executable(engine src/main.cpp)
 target_link_libraries(engine PRIVATE engine_core)
-
-add_executable(exporter tools/export_features.cpp)
-target_link_libraries(exporter PRIVATE engine_core)
+target_compile_options(engine_core PRIVATE -Wframe-larger-than=65536)
+# add_executable(exporter tools/export_features.cpp)
+# target_link_libraries(exporter PRIVATE engine_core)
 
 
 if(MSVC)
@@ -36,5 +37,5 @@ endif()
 
 if(MINGW)
   target_link_options(engine PRIVATE -static)
-  target_link_options(exporter PRIVATE -static)
+  # target_link_options(exporter PRIVATE -static)
 endif()

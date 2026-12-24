@@ -70,10 +70,14 @@ bool hasLegalMove(Board& board) {
 }
 void Datagen::genData(int n, const std::string& path, uint64_t seed){
     gen.seed(seed);
+    TranspositionTable tt;
+    tt.resize(32); 
+    auto searcher = std::make_unique<Searcher>(&tt, board);
     for(int i = 0; i < n; i++){
         board.loadBoardFromFEN(START_FEN);
-        TranspositionTable tt;
-        tt.resize(32); search::clearHistory();
+        searcher->clearHist();
+        tt.resize(32); 
+        
         bool noMove = false;
         int randomPlies = 8 + (gen() % 2);
         for(auto _ : std::views::iota(0, randomPlies)){
@@ -82,7 +86,8 @@ void Datagen::genData(int n, const std::string& path, uint64_t seed){
         if(noMove) continue;
 
         int openEval = 0;
-        search::searchImpl<true>(board, 0, 0, 10, tt, nullptr, 5000, &openEval);
+        SearchResult res = searcher->searchImpl<true>(board, {0, 0, 10, 5000});
+        openEval = res.score;
         if(std::abs(openEval) > 200) continue;
 
         int result = 1;
@@ -100,7 +105,10 @@ void Datagen::genData(int n, const std::string& path, uint64_t seed){
                 break;
             }
             int evalOut = 0;
-            Move m = search::searchImpl<true>(board, 0, 0, 15, tt, nullptr, 10000, &evalOut);
+            res = searcher->searchImpl<true>(board, {0, 0, 60, 10000});
+            Move m = res.best;
+            evalOut = res.score;
+
             int whiteEval = board.sideToMove() == WHITE ? evalOut : -evalOut;
 
             if(m == Move{}) break;
