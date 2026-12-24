@@ -16,6 +16,7 @@ enum MoveFlag{ QUIET = 0, CAPTURE = 1, DOUBLE_PUSH = 2, EN_PASSANT = 4, CASTLE =
 enum GenType { ALL_MOVES, CAPTURES_ONLY, NOISY, QUIETGEN };
 constexpr int MAX_PLY = 128;
 constexpr int NO_PIECE = -1;
+constexpr int NO_EVAL = -1'000'000;
 
 struct Move {
     int from;
@@ -23,6 +24,16 @@ struct Move {
     int flag;
     int promotion;
     bool operator==(const Move&) const = default;
+};
+
+struct StackEntry {
+        int piece = -1;
+        int to = 0;
+        int staticEval = NO_EVAL;
+        int doubleExt = 0;
+        Move excluded{};
+        Move killers[2] {};
+        bool nullMove = false;
 };
 
 

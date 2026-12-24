@@ -8,6 +8,8 @@ void TranspositionTable::resize(int mb){
     table.assign(entries, TTEntry{});
 }
 
-void TranspositionTable::push(TTEntry entry, uint64_t hash){
-    table[hash & (table.size() - 1)] = entry;
+void TranspositionTable::push(TTEntry entry, uint64_t hash) {
+    TTEntry& old = table[hash & (table.size() - 1)];
+    if (old.key != hash || entry.depth >= old.depth - 3 || entry.bound == EXACT)
+        old = entry;
 }

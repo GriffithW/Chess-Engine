@@ -3,6 +3,7 @@
 #include <random>
 #include <algorithm>
 #include "datagen.h"
+#include "history.h"
 
 const std::string START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 namespace uci{
@@ -52,7 +53,7 @@ namespace uci{
             }
         }
 
-        void handleGo(Board& board, std::istringstream& ss){
+        void handleGo(Board& board, std::istringstream& ss, Searcher& searcher){
             int wtime = 0, btime = 0, winc = 0, binc = 0, depth = 0, movetime = 0, movestogo = 0;
             std::string token;
             while(ss >> token){
@@ -82,19 +83,20 @@ namespace uci{
                 hard = std::max(1, hard);
             }
             int maxDepth = depth ? depth : 64;
-
-
-            Move best = search::search(board, soft, hard, maxDepth, tt);
+        
+            SearchLimits limits = {soft, hard, maxDepth, 0};
+            SearchResult res = searcher.search(board, limits);
+            Move best = res.best;
             std::cout << "bestmove " << moveToString(best) << std::endl;
         }
     }
 
     void uciLoop(){
-        Board board;                                            
+        Board board;                               
         board.loadBoardFromFEN(START_FEN);
         tt.resize(16);
         std::string line;
-
+        auto searcher = std::make_unique<Searcher>(&tt, board);
         while(std::getline(std::cin, line)){
             std::istringstream ss(line);
             std::string cmd;
@@ -104,27 +106,22 @@ namespace uci{
                 std::cout << "id name MyEngine\n"
                           << "id author Griffith\n"
                           << "option name Hash type spin default 16 min 1 max 4096\n"
-                          << "option name Move Overhead type spin default 100 min 0 max 5000\n"
                           << "option name Threads type spin default 1 min 1 max 1\n"
-                          << "option name RfpMargin type spin default 90 min 20 max 200\n"
-                          << "option name FutilityMargin type spin default 123 min 50 max 250\n"
-                          << "option name SeeQuietMargin type spin default 45 min 15 max 120\n"
-                          << "option name SeeCaptureMargin type spin default 18 min 5 max 60\n"
-                          << "option name LmrBase type spin default 76 min 25 max 150\n"
-                          << "option name LmrDivisor type spin default 233 min 150 max 350\n"
-                          << "option name LmpBase type spin default 3 min 1 max 8\n"
-                          << "option name NullMoveReduction type spin default 3 min 2 max 5\n"
-                          << "option name HistMult type spin default 156 min 100 max 200\n"
-                          << "option name HistOffset type spin default 51 min 20 max 100\n"
-                          << "option name HistMax type spin default 1514 min 1200 max 1800\n"
-                          << "option name AspirationWindow type spin default 25 min 10 max 150\n"
-                          << "option name DeltaMargin type spin default 357 min 50 max 800\n"
+                          << "option name Move Overhead type spin default 100 min 0 max 5000\n";
+                          #define X(var, name, def, lo, hi) \
+                          std::cout << "option name " << name << " type spin default " << def << " min " << lo << " max " << hi << "\n";
+                          SEARCH_PARAMS(X)
+                          #undef X
+                          std::cout << "option name UseFP type check default true\n"
+                          << "option name UseRazoring type check default false\n"
+                          << "option name UseHistoryPruning type check default true\n"
+                          << "option name UseExtensions type check default true\n"
                           << "uciok" << std::endl;
             }
             else if(cmd == "isready") std::cout << "readyok" <<std::endl;
-            else if(cmd == "ucinewgame") {board.loadBoardFromFEN(START_FEN); tt.resize(mb); search::clearHistory();}
+            else if(cmd == "ucinewgame") {board.loadBoardFromFEN(START_FEN); tt.resize(mb); searcher->clearHist();}
             else if(cmd == "position") handlePosition(board, ss);
-            else if(cmd == "go") handleGo(board, ss);
+            else if(cmd == "go") handleGo(board, ss, *searcher);
             else if (cmd == "setoption") {
                 std::string token, name, value;
                 ss >> token;                                  
@@ -135,19 +132,15 @@ namespace uci{
 
                 if(name == "Hash"){tt.resize(std::clamp(std::stoi(value), 1, 4096)); mb = std::stoi(value);}
                 else if (name == "Move Overhead") moveOverhead = std::stoi(value);
-                else if (name == "RfpMargin") search::params.rfpMargin = std::stoi(value);
-                else if (name == "FutilityMargin") search::params.futilityMargin = std::stoi(value);
-                else if (name == "SeeQuietMargin") search::params.seeQuietMargin = std::stoi(value);
-                else if (name == "SeeCaptureMargin") search::params.seeCaptureMargin = std::stoi(value);
-                else if (name == "LmrBase") {search::params.lmrBase = std::stoi(value); search::initLMR();}
-                else if (name == "LmrDivisor") {search::params.lmrDivisor = std::stoi(value); search::initLMR();}
-                else if (name == "LmpBase") search::params.lmpBase = std::stoi(value); 
-                else if (name == "NullMoveReduction") search::params.nullMoveReduction = std::stoi(value);
-                else if (name == "HistMult") search::params.histMult = std::stoi(value);
-                else if (name == "HistOffset") search::params.histOffset = std::stoi(value);
-                else if (name == "HistMax") search::params.histMax = std::stoi(value);
-                else if (name == "AspirationWindow") search::params.aspirationWindow = std::stoi(value);
-                else if (name == "DeltaMargin") search::params.deltaMargin = std::stoi(value);
+                #define X(var, pname, def, lo, hi) else if (name == pname) search::params.var = std::stoi(value);
+                SEARCH_PARAMS(X)
+                #undef X
+                else if (name == "UseFP") search::params.useFP = (value == "true");
+                else if (name == "UseRazoring") search::params.useRazoring = (value == "true");
+                else if (name == "UseHistoryPruning") search::params.useHistoryPruning = (value == "true");
+                else if (name == "UseExtensions") search::params.useExtensions = (value == "true");
+
+                if(name == "LmrBase" || name == "LmrDivisor") search::initLMR();
                 }
             else if(cmd == "quit") break;
             

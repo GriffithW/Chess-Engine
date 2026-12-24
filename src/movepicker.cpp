@@ -6,7 +6,14 @@
             return false;
         return board.isPsuedoLegal(m);  
     }
-
+    void MovePicker::pickMove(MoveList& moves, int scores[], int start){
+        int best = start;
+        for(int i = start; i < moves.count; ++i){
+            if(scores[i] > scores[best]) best = i;
+        }
+        std::swap(moves[start], moves[best]);
+        std::swap(scores[start], scores[best]);
+    }
 Move MovePicker::next(){
         switch(stage){
             case TT:
@@ -18,17 +25,20 @@ Move MovePicker::next(){
             case GEN_NOISY:
                 movegen::generateMoves(board, noisy, NOISY);
                 for(int i = 0; i < noisy.count; i++)
-                    noisyScores[i] = search::noisyScore(board, noisy[i]);
+                    noisyScores[i] = hist.noisyScore(noisy[i]);
                 idx = 0;
                 stage = GOOD_NOISY;
                 [[fallthrough]];
 
             case GOOD_NOISY:
                 while(idx < noisy.count) {
-                    search::pickMove(noisy, noisyScores, idx);
+                    pickMove(noisy, noisyScores, idx);
                     Move m = noisy[idx++];
                     if (m == ttMove) continue;
-                    if (!(m.flag & PROMOTION) && !board.seeGE(m, /*-noisyScores[idx - 1]*/ 0)) { bad[badCount++] = m; continue;}
+                    if (!(m.flag & PROMOTION) && 
+                    !board.seeGE(m, -hist.getCaptHist(board.pieceAt(m.from), board.sideToMove(), 
+                    m.to, m.flag & EN_PASSANT ? PAWN : board.pieceAt(m.to)) / search::params.captSeeDiv)) 
+                        { bad[badCount++] = m; continue;}
                     return m;
                 }
                 stage = KILLER1;
@@ -48,7 +58,7 @@ Move MovePicker::next(){
                 if(!skip) {
                     movegen::generateMoves(board, quiet, QUIETGEN);
                     for(int i = 0; i < quiet.count; i++)
-                        quietScores[i] = search::quietScore(board, quiet[i], info, p1Piece, p1To, p2Piece, p2To);
+                        quietScores[i] = hist.quietScore(quiet[i], &info.stack[ply + 2]);
                 }
                 idx = 0;
                 stage = QUIET;
@@ -56,7 +66,7 @@ Move MovePicker::next(){
 
             case QUIET:
                 while(!skip && idx < quiet.count){
-                    search::pickMove(quiet, quietScores, idx);
+                    pickMove(quiet, quietScores, idx);
                     Move m = quiet[idx++];
                     if(alreadyTried(m)) continue;
                     return m;
