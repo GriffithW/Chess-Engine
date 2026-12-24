@@ -97,7 +97,7 @@ private:
     bool updateNNUE = true;
 
     uint64_t hash = 0;
-    int pieceOn[64];
+    int pieceOn[64]{};
     uint64_t bitboards[8] = {};
     int castling = 15;
     int epSquare = -1;

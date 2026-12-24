@@ -119,7 +119,6 @@ void bench(int depth) {
     for (const std::string& fen : positions) {
         board.loadBoardFromFEN(fen);
         table.resize(16);
-        search::initLMR();
         uint64_t searched = 0;
         auto start = std::chrono::steady_clock::now();
         
@@ -149,7 +148,7 @@ int main(int argc, char* argv[]){
     #endif
     //if(!tb_init("syzygy")) std::cerr << "info string failed to initialize Syzgy\n";
     //std::cerr << "TB largest: " << TB_LARGEST << "\n";
-    
+    search::initLMR();
     
     evaluate::initPassedMasks();
     
