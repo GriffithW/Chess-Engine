@@ -7,10 +7,35 @@
 #include "transpositiontable.h"
 #include <fstream>
 #include "viriformat.h"
+#include "fathom/tbprobe.h"
 
 const std::string START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
+inline uint64_t toA1(Bitboard b) { return __builtin_bswap64(b); }
+namespace {
+    int probeResultWhite(const Board& b) {
+        if(popcount(b.occupied()) > (int)TB_LARGEST) return -1;
+        if(b.castlingRights() != 0 || b.getHalfMoveClock() != 0) return -1;
 
+        unsigned ep = b.getEnPassant() == -1 ? 0 : unsigned(b.getEnPassant() ^ 56);
+
+        unsigned r = tb_probe_wdl(
+            toA1(b.occupiedColor(WHITE)), toA1(b.occupiedColor(BLACK)),
+            toA1(b.getPieceType(KING, WHITE) | b.getPieceType(KING, BLACK)), toA1(b.getPieceType(QUEEN, WHITE)| b.getPieceType(QUEEN, BLACK)),
+            toA1(b.getPieceType(ROOK, WHITE) | b.getPieceType(ROOK, BLACK)), toA1(b.getPieceType(BISHOP, WHITE) | b.getPieceType(BISHOP, BLACK)),
+            toA1(b.getPieceType(KNIGHT, WHITE) | b.getPieceType(KNIGHT, BLACK)), toA1(b.getPieceType(PAWN, WHITE) | b.getPieceType(PAWN, BLACK)),
+            0, 0, ep, b.sideToMove() == WHITE);
+
+        if (r == TB_RESULT_FAILED) return -1;
+
+        int stm;
+        if (r == TB_WIN) stm = 2;
+        else if (r == TB_LOSS) stm = 0;
+        else stm = 1;
+
+        return b.sideToMove() == WHITE ? stm : 2 - stm;
+    }
+}
 bool Datagen::playRandomMove(){
     MoveList moves;
     movegen::generateMoves(board, moves);
@@ -88,7 +113,8 @@ void Datagen::genData(int n, const std::string& path, uint64_t seed){
             writer.addMove(board, m, whiteEval);
             
             board.makeMove(m);
-
+            int tb = probeResultWhite(board);
+            if(tb != -1) {result = tb; break;}
             if(board.isRepetition() || board.isFiftyMoves()){
                 result = 1; break;
             }

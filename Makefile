@@ -15,7 +15,7 @@ ifeq ($(origin CXX),default)
     CXX := clang++
 endif
 all:
-	$(CXX) -std=c++20 -O3 -DNDEBUG -mcpu=native -flto src/*.cpp -o $(EXE)
+	$(CXX) -std=c++20 -O3 -DNDEBUG -mcpu=native -flto -Isrc/fathom src/*.cpp -o $(EXE)
 else
 all:
 	cmake -S . -B $(BUILD_DIR) -DCMAKE_BUILD_TYPE=Release

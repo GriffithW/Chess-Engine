@@ -104,48 +104,13 @@ namespace uci{
                 std::cout << "id name MyEngine\n"
                           << "id author Griffith\n"
                           << "option name Hash type spin default 16 min 1 max 4096\n"
-                          << "option name Move Overhead type spin default 100 min 0 max 5000\n"
                           << "option name Threads type spin default 1 min 1 max 1\n"
-                          << "option name RfpMargin type spin default 90 min 20 max 200\n"
-                          << "option name fpBase type spin default 120 min 40 max 250\n"
-                          << "option name fpMult type spin default 90 min 40 max 160\n"
-                          << "option name SeeQuietMargin type spin default 45 min 15 max 120\n"
-                          << "option name SeeCaptureMargin type spin default 18 min 5 max 60\n"
-                          << "option name LmrBase type spin default 76 min 25 max 150\n"
-                          << "option name LmrDivisor type spin default 233 min 150 max 350\n"
-                          << "option name LmpBase type spin default 3 min 1 max 8\n"
-                          << "option name NullMoveReduction type spin default 3 min 2 max 5\n"
-                          << "option name HistMult type spin default 156 min 80 max 300\n"
-                          << "option name HistOffset type spin default 51 min 0 max 150\n"
-                          << "option name HistMax type spin default 1514 min 800 max 2500\n"
-                          << "option name AspirationWindow type spin default 25 min 10 max 150\n"
-                          << "option name DeltaMargin type spin default 357 min 50 max 800\n"
-                          << "option name HistPruneMargin type spin default 2048 min 1000 max 4000\n"
-                          << "option name RazorMargin type spin default 250 min 100 max 450\n"
-                          << "option name DoubleMargin type spin default 20 min 5 max 50\n"
-                          << "option name DoubleExtLimit type spin default 6 min 2 max 12\n"
-                          << "option name LmrPv type spin default 1024 min 0 max 2048\n"
-                          << "option name LmrImproving type spin default 1024 min 0 max 2048\n"
-                          << "option name LmrHistDiv type spin default 8192 min 4096 max 16384\n"
-                          << "option name RfpImproving type spin default 90 min 0 max 160\n"
-                          << "option name NmpDepthDiv type spin default 3 min 2 max 6\n"
-                          << "option name NmpEvalDiv type spin default 200 min 100 max 400\n"
-                          << "option name NmpEvalMax type spin default 3 min 1 max 6\n"
-                          << "option name LmpMult type spin default 100 min 50 max 200\n"
-                          << "option name LmpImpDiv type spin default 200 min 120 max 300\n"
-                          << "option name SeBetaMult type spin default 32 min 16 max 64\n"
-                          << "option name QsSeeMargin type spin default 0 min -50 max 150\n"
-                          << "option name HistMalusMult type spin default 156 min 80 max 300\n"
-                          << "option name HistMalusOffset type spin default 51 min 0 max 150\n"
-                          << "option name HistMalusMax type spin default 1514 min 800 max 2500\n"
-                          << "option name CaptHistMult type spin default 156 min 80 max 300\n"
-                          << "option name CaptHistOffset type spin default 51 min 0 max 150\n"
-                          << "option name CaptHistMax type spin default 1514 min 800 max 2500\n"
-                          << "option name CaptOrderDiv type spin default 8 min 2 max 32\n"
-                          << "option name CaptSeeDiv type spin default 64 min 16 max 256\n"
-                          << "option name CorrWeightMax type spin default 16 min 8 max 32\n"
-                          << "option name AspGrowth type spin default 200 min 130 max 300\n"
-                          << "option name UseFP type check default true\n"
+                          << "option name Move Overhead type spin default 100 min 0 max 5000\n";
+                          #define X(var, name, def, lo, hi) \
+                          std::cout << "option name " << name << " type spin default " << def << " min " << lo << " max " << hi << "\n";
+                          SEARCH_PARAMS(X)
+                          #undef X
+                          std::cout << "option name UseFP type check default true\n"
                           << "option name UseRazoring type check default false\n"
                           << "option name UseHistoryPruning type check default true\n"
                           << "option name UseExtensions type check default true\n"
@@ -165,49 +130,15 @@ namespace uci{
 
                 if(name == "Hash"){tt.resize(std::clamp(std::stoi(value), 1, 4096)); mb = std::stoi(value);}
                 else if (name == "Move Overhead") moveOverhead = std::stoi(value);
-                else if (name == "RfpMargin") search::params.rfpMargin = std::stoi(value);
-                else if (name == "fpMult") search::params.fpMult = std::stoi(value);
-                else if (name == "fpBase") search::params.fpBase = std::stoi(value);
-                else if (name == "SeeQuietMargin") search::params.seeQuietMargin = std::stoi(value);
-                else if (name == "SeeCaptureMargin") search::params.seeCaptureMargin = std::stoi(value);
-                else if (name == "LmrBase") {search::params.lmrBase = std::stoi(value); search::initLMR();}
-                else if (name == "LmrDivisor") {search::params.lmrDivisor = std::stoi(value); search::initLMR();}
-                else if (name == "LmpBase") search::params.lmpBase = std::stoi(value); 
-                else if (name == "NullMoveReduction") search::params.nullMoveReduction = std::stoi(value);
-                else if (name == "HistMult") search::params.histMult = std::stoi(value);
-                else if (name == "HistOffset") search::params.histOffset = std::stoi(value);
-                else if (name == "HistMax") search::params.histMax = std::stoi(value);
-                else if (name == "AspirationWindow") search::params.aspirationWindow = std::stoi(value);
-                else if (name == "DeltaMargin") search::params.deltaMargin = std::stoi(value);
-                else if (name == "HistPruneMargin") search::params.histPruneMargin = std::stoi(value);
-                else if (name == "RazorMargin") search::params.razorMargin = std::stoi(value);
-                else if (name == "DoubleMargin") search::params.doubleMargin = std::stoi(value);
-                else if (name == "DoubleExtLimit") search::params.doubleExtLimit = std::stoi(value);
-                else if (name == "LmrPv") search::params.lmrPv = std::stoi(value);
-                else if (name == "LmrImproving") search::params.lmrImproving = std::stoi(value);
-                else if (name == "LmrHistDiv") search::params.lmrHistDiv = std::stoi(value);
-                else if (name == "RfpImproving") search::params.rfpImproving = std::stoi(value);
-                else if (name == "NmpDepthDiv") search::params.nmpDepthDiv = std::stoi(value);
-                else if (name == "NmpEvalDiv") search::params.nmpEvalDiv = std::stoi(value);
-                else if (name == "NmpEvalMax") search::params.nmpEvalMax = std::stoi(value);
-                else if (name == "LmpMult") search::params.lmpMult = std::stoi(value);
-                else if (name == "LmpImpDiv") search::params.lmpImpDiv = std::stoi(value);
-                else if (name == "SeBetaMult") search::params.seBetaMult = std::stoi(value);
-                else if (name == "QsSeeMargin") search::params.qsSeeMargin = std::stoi(value);
-                else if (name == "HistMalusMult") search::params.histMalusMult = std::stoi(value);
-                else if (name == "HistMalusMax") search::params.histMalusMax = std::stoi(value);
-                else if (name == "CaptHistMult") search::params.captHistMult = std::stoi(value);
-                else if (name == "CaptHistMax") search::params.captHistMax = std::stoi(value);
-                else if (name == "CaptHistOffset") search::params.captHistOffset = std::stoi(value);
-                else if (name == "HistMalusOffset") search::params.histMalusOffset = std::stoi(value);
-                else if (name == "CaptOrderDiv") search::params.captOrderDiv = std::stoi(value);
-                else if (name == "CaptSeeDiv") search::params.captSeeDiv = std::stoi(value);
-                else if (name == "CorrWeightMax") search::params.corrWeightMax = std::stoi(value);
-                else if (name == "AspGrowth") search::params.aspGrowth = std::stoi(value);
+                #define X(var, pname, def, lo, hi) else if (name == pname) search::params.var = std::stoi(value);
+                SEARCH_PARAMS(X)
+                #undef X
                 else if (name == "UseFP") search::params.useFP = (value == "true");
                 else if (name == "UseRazoring") search::params.useRazoring = (value == "true");
                 else if (name == "UseHistoryPruning") search::params.useHistoryPruning = (value == "true");
                 else if (name == "UseExtensions") search::params.useExtensions = (value == "true");
+
+                if(name == "LmrBase" || name == "LmrDivisor") search::initLMR();
                 }
             else if(cmd == "quit") break;
             

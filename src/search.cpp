@@ -17,7 +17,9 @@ namespace search {
         constexpr int CORR_GRAIN = 256;
         constexpr int CORR_MAX = 64 * CORR_GRAIN;
         int corrHist[2][CORR_SIZE];
-
+            
+        int scoreToTT(int s, int ply)   { return s >  MATE - 1000 ? s + ply : s < -MATE + 1000 ? s - ply : s; }
+        int scoreFromTT(int s, int ply) { return s >  MATE - 1000 ? s - ply : s < -MATE + 1000 ? s + ply : s; }
         int correctEval(const Board& board, int rawEval){
             int c = (board.sideToMove() == WHITE) ? 0 : 1;
             int corr = corrHist[c][board.pawnKey() & (CORR_SIZE - 1)];
@@ -32,6 +34,32 @@ namespace search {
             int weight = std::min(depth + 1, params.corrWeightMax);
             entry = (entry * (256 - weight) + diff * weight) / 256;
             entry = std::clamp(entry, -CORR_MAX, CORR_MAX);
+        }
+
+        struct TTProbe {
+            bool hit = false;
+            Move move {};
+            int score = 0;
+            int depth = 0;
+            Bound bound = EXACT;
+        };
+
+        inline TTProbe probeTT(const TranspositionTable& table, uint64_t key, int ply){
+            const auto& e = table.slot(key);
+            if(e.key != key) return {};
+            return {true, e.best, scoreFromTT(e.score, ply), e.depth, e.bound};
+        }
+
+        inline bool ttCutoff(const TTProbe& tt, int depth, int alpha, int beta, int& out){
+            if(!tt.hit || tt.depth < depth) return false;
+            if(tt.bound == EXACT) {out = std::clamp(tt.score, alpha, beta); return true;}
+            if(tt.bound == LOWER && tt.score >= beta) {out = beta; return true;}
+            if(tt.bound == UPPER && tt.score <= alpha) {out = alpha; return true;}
+            return false;
+        }
+
+        inline void storeTT(TranspositionTable& table, uint64_t key, Move m, int score, int ply, int depth, Bound b){
+            table.push({key, m, scoreToTT(score, ply), depth, b}, key);
         }
     }
     void clearHistory(){
@@ -65,8 +93,6 @@ namespace search {
     }
     return "cp " + std::to_string(score);
 }
-    int scoreToTT(int s, int ply)   { return s >  MATE - 1000 ? s + ply : s < -MATE + 1000 ? s - ply : s; }
-    int scoreFromTT(int s, int ply) { return s >  MATE - 1000 ? s - ply : s < -MATE + 1000 ? s + ply : s; }
     
     int scoreMoveQ(Board& board, const Move& m, const Move& ttMove){
         if(m == ttMove) return 1000;
@@ -76,10 +102,10 @@ namespace search {
         return 100 + victim * 10 - board.pieceAt(m.from);
     }
 
-    void storeKiller(SearchInfo& info, int ply, Move m){
-        if(info.killers[ply][0] == m) return;
-        info.killers[ply][1] = info.killers[ply][0];
-        info.killers[ply][0] = m;
+    void storeKiller(StackEntry* ss, Move m){
+        if(ss->killers[0] == m) return;
+        ss->killers[1] = ss->killers[0];
+        ss->killers[0] = m;
     }
 
 
@@ -209,6 +235,7 @@ namespace search {
         if(tt.empty()) tt.resize(1);
         return quiescence(board, -INF, INF, 0, info, tt);
     }
+
     int quiescence(Board& board, int alpha, int beta, int ply, SearchInfo& info, TranspositionTable& table){
         if ((info.nodes & 2047) == 0) checkTime(info);   // check the clock every 2048 nodes
         if (info.stopped) return 0;
@@ -218,25 +245,15 @@ namespace search {
 
 
         int oldAlpha = alpha;
-        Move ttMove{};
-        Move best{};
-        const uint64_t k = board.hashKey();
-        const TranspositionTable::TTEntry e = table.slot(k);
-        const bool ttHit = (e.key == k);
 
-        if(ttHit){
-            best = e.best;
-            ttMove = e.best;
-        }
-        if(ply > 0 && ttHit){
-            int s = scoreFromTT(e.score, ply);
-            if(e.bound == EXACT)
-                return std::clamp(s, alpha, beta);
-            if(e.bound == LOWER && s >= beta)
-                return beta;
-            if(e.bound == UPPER && s <= alpha)
-                return alpha;
-        }
+        const TTProbe tt = probeTT(table, board.hashKey(), ply);
+        Move ttMove = tt.move;
+        Move best = tt.move;
+
+        int cut;
+        if(ply > 0 && ttCutoff(tt, 0, alpha, beta, cut))
+            return cut;
+       
 
         int standpat;
         if(!inCheck){
@@ -279,8 +296,7 @@ namespace search {
             if(info.stopped)
                 return 0;
             if(score >= beta){
-                uint64_t key = board.hashKey();
-                table.push({key, m, scoreToTT(beta, ply), 0, LOWER}, key);
+                storeTT(table, board.hashKey(), m, beta, ply, 0, LOWER);
                 return beta;
             }
             if(score > alpha){
@@ -292,9 +308,8 @@ namespace search {
         if(inCheck && legal == 0)  
             return -MATE + ply;
 
-        uint64_t key = board.hashKey();
         Bound bound = alpha > oldAlpha ? EXACT : UPPER;
-        table.push({key, best, scoreToTT(alpha, ply), 0, bound}, key);
+        storeTT(table, board.hashKey(), best, alpha, ply, 0, bound);
 
         return alpha;
     }
@@ -313,6 +328,9 @@ namespace search {
                 return 0;
         }}
 
+
+        StackEntry* ss = &info.stack[ply + 2];
+
         bool pvNode = beta - alpha > 1;
         bool excluding = !(excluded == Move{});
 
@@ -323,33 +341,24 @@ namespace search {
 
         if(depth <= 0) return quiescence(board, alpha, beta, ply, info, table);
         
+        
         //Transpotion table look up
-        Move ttMove{};
-        Move best{};
         const uint64_t k = board.hashKey();
-        const TranspositionTable::TTEntry e = table.slot(k);
-        const bool ttHit = (e.key == k);
-
-        if(ttHit){
-            best = e.best;
-            ttMove = e.best;
-        }
-        if(!pvNode && !excluding && ply > 0 && ttHit && e.depth >= depth){
-            int s = scoreFromTT(e.score, ply);
-            if(e.bound == EXACT)
-                return std::clamp(s, alpha, beta);
-            if(e.bound == LOWER && s >= beta)
-                return beta;
-            if(e.bound == UPPER && s <= alpha)
-                return alpha;
-        }
+        const TTProbe tt = probeTT(table, k, ply);
+        Move ttMove = tt.move;
+        Move best = tt.move;
         
         info.nodes++;
+        int cut;
+        if(!pvNode && !excluding && ply > 0 && ttCutoff(tt, depth, alpha, beta, cut))
+            return cut;
+
+        
 
         
         int rawEval = inCheck ? NO_EVAL : board.nnueEval();
         int staticEval = inCheck ? NO_EVAL : correctEval(board, rawEval);
-        info.evalStack[ply] = staticEval;
+        ss->staticEval = staticEval;
 
 
         //razoring
@@ -360,8 +369,8 @@ namespace search {
             }
         //improving heuristic for pruning non improving lines
         int improving = false;
-        if(!inCheck && ply >= 2 && info.evalStack[ply - 2] != NO_EVAL)
-            improving = staticEval > info.evalStack[ply - 2];
+        if(!inCheck && (ss - 2)->staticEval != NO_EVAL)
+            improving = staticEval > (ss - 2)->staticEval;
 
 
         //reverse futility pruning
@@ -375,9 +384,9 @@ namespace search {
         int us = board.sideToMove();
         if(!pvNode && !excluding && allowNull && ply > 0 && depth >= 3 && beta < MATE - 1000 
                 && board.hasNonPawnMaterial(us) && !inCheck && staticEval >= beta){
-            info.doubleExt[ply + 1] = info.doubleExt[ply];
+            (ss + 1)->doubleExt = ss->doubleExt;
             int R = params.nullMoveReduction + depth / params.nmpDepthDiv + std::min((staticEval - beta) / params.nmpEvalDiv, params.nmpEvalMax);
-            info.stackPiece[ply] = -1;
+            ss->piece = -1;
             NullUndo undo = board.makeNullMove();
             int score = -negamaxImpl<DATAGEN>(board, depth - R, -beta, -beta + 1, ply + 1, info, table, false);
             board.unmakeNullMove(undo);
@@ -393,12 +402,12 @@ namespace search {
                 int oldAlpha = alpha;
         int legal = 0;
 
-        int prev1Piece = (ply >= 1) ? info.stackPiece[ply - 1] : -1;
-        int prev1To    = (ply >= 1) ? info.stackTo[ply - 1]    : 0;
-        int prev2Piece = (ply >= 2) ? info.stackPiece[ply - 2] : -1;
-        int prev2To    = (ply >= 2) ? info.stackTo[ply - 2]    : 0;
+        int prev1Piece = (ss - 1)->piece;
+        int prev1To    = (ss - 1)->to;
+        int prev2Piece = (ss - 2)->piece;
+        int prev2To    = (ss - 2)->to;
 
-        MovePicker picker(board, ttMove, info.killers[ply][0], info.killers[ply][1], ply,
+        MovePicker picker(board, ttMove, ss->killers[0], ss->killers[1], ply,
                           info, prev1Piece, prev1To, prev2Piece, prev2To);
         //for late move pruning
         int quietMoves = 0;
@@ -408,7 +417,7 @@ namespace search {
         
         Move captureList[32];
         int capturesTried = 0;
-        if(!ttHit && depth >= 4) depth--;
+        if(!tt.hit && depth >= 4) depth--;
         Move m;
         while(!((m = picker.next()) == Move{})){
             int mover = board.sideToMove();
@@ -419,8 +428,6 @@ namespace search {
 
             if(m == excluded) continue;
 
-            info.stackPiece[ply] = pieceIndex(us, board.pieceAt(m.from));
-            info.stackTo[ply] = m.to;
 
             //static exchange evaluation pruning
             int threshhold = quiet ? -params.seeQuietMargin * depth : -params.seeCaptureMargin * depth * depth;
@@ -451,9 +458,9 @@ namespace search {
                 }
             }
             int extension = 0;
-            if(m == ttMove && !excluding && ply > 0 && depth >= 8 && ttHit
-               && e.depth >= depth - 3 && (e.bound == LOWER || e.bound == EXACT)){
-                int ttScore = scoreFromTT(e.score, ply);
+            if(m == ttMove && !excluding && ply > 0 && depth >= 8 && tt.hit
+               && tt.depth >= depth - 3 && (tt.bound == LOWER || tt.bound == EXACT)){
+                int ttScore = tt.score;
                 if(std::abs(ttScore) < MATE - 1000){
                     int singularBeta = ttScore - params.seBetaMult * depth / 16;
                     int singularDepth = (depth - 1) / 2;
@@ -462,7 +469,7 @@ namespace search {
                     if(info.stopped) return 0;
                     if(s < singularBeta){
                         extension = 1;
-                        if(params.useExtensions && !pvNode && info.doubleExt[ply] < params.doubleExtLimit){
+                        if(params.useExtensions && !pvNode && ss->doubleExt < params.doubleExtLimit){
                             int db = singularBeta - params.doubleMargin;
                             int s2 = negamaxImpl<DATAGEN>(board, singularDepth, db - 1, db, ply, info, table, false, ttMove);
                             if(info.stopped) return 0;
@@ -475,9 +482,9 @@ namespace search {
                         extension = -1;
                 }
             }
-            info.doubleExt[ply + 1] = info.doubleExt[ply] + (extension >= 2); 
-            info.stackPiece[ply] = pieceIndex(us, board.pieceAt(m.from));
-            info.stackTo[ply] = m.to;
+            (ss + 1)->doubleExt = ss->doubleExt + (extension >= 2); 
+            ss->piece = pieceIndex(us, board.pieceAt(m.from));
+            ss->to = m.to;
             uint64_t nodeBefore = info.nodes;
 
             board.makeMove(m);
@@ -544,7 +551,7 @@ namespace search {
                 int malus = std::min(params.histMalusMult * depth - params.histMalusOffset, params.histMalusMax);
                 int cBonus = std::min(params.captHistMult * depth - params.captHistOffset, params.captHistMax);
                 if(quiet){
-                    if(ply < MAX_PLY) storeKiller(info, ply, m);
+                    if(ply < MAX_PLY) storeKiller(ss, m);
                     updateQuietStats(info, board, m, bonus, prev1Piece, prev1To, prev2Piece, prev2To);
                     for(int j = 0; j < quietsTried; j++)
                         updateQuietStats(info, board, quietList[j], -malus, prev1Piece, prev1To, prev2Piece, prev2To);
@@ -560,7 +567,7 @@ namespace search {
                     updateCorrection(board, depth, beta, rawEval);
 
                 if(!excluding)
-                    table.push({board.hashKey(), m, scoreToTT(beta, ply), depth, LOWER}, board.hashKey());
+                    storeTT(table, board.hashKey(), m, beta, ply, depth, LOWER);
 
                 return beta;
             }
@@ -596,11 +603,10 @@ namespace search {
                 updateCorrection(board, depth, alpha, rawEval);
             }
         }
-        const uint64_t key = board.hashKey();
         Bound bound = alpha > oldAlpha ? EXACT : UPPER;
 
         if(!excluding)
-            table.push({key, best, scoreToTT(alpha, ply), depth, bound}, key);
+            storeTT(table, board.hashKey(), best, alpha, ply, depth, bound);
 
         return alpha;
     }
@@ -615,6 +621,8 @@ namespace search {
         if constexpr (DATAGEN){
             info->maxNodes = maxNodes;
         }
+
+        for(auto& e : info->stack) e = StackEntry{};
         int lastScore = 0;
         Move best{};
         int stability = 0;
@@ -630,7 +638,7 @@ namespace search {
             int beta = i <= 5 ? INF : lastScore + delta;
             int score;
             while(true){
-                info->doubleExt[0] = 0;
+                info->stack[2].doubleExt = 0;
                 score = negamaxImpl<DATAGEN>(board, i, alpha, beta, 0, *info, table);
                 if(info->stopped) break;
                 delta = delta * params.aspGrowth / 100;

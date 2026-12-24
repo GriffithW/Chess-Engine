@@ -4,6 +4,7 @@
 #include <windows.h>
 #endif
 
+#include "fathom/tbprobe.h"
 #include "board.h"
 #include "attacks.h"
 #include <cstdlib>
@@ -144,6 +145,8 @@ int main(int argc, char* argv[]){
     #else
         std::cout << "Debug build\n";
     #endif
+    if(!tb_init("syzygy")) std::cerr << "info string failed to initialize Syzgy\n";
+    std::cerr << "TB largest: " << TB_LARGEST << "\n";
     evaluate::initPassedMasks();
     search::initLMR();
     nnue::loadEmbedded();
@@ -165,7 +168,6 @@ int main(int argc, char* argv[]){
         dg.genData(games, path, seed);
         return 0;
     }
-
     
     if (argc > 1 && std::string(argv[1]) == "bench") {
         int depth = argc > 2 ? std::atoi(argv[2]) : 14;

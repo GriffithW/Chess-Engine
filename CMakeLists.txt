@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(ChessEngine CXX)
+project(ChessEngine LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -12,12 +12,12 @@ endif()
 add_library(engine_core STATIC src/board.cpp src/movegen.cpp
   src/attacks.cpp src/uci.cpp src/search.cpp src/evaluate.cpp src/transpositiontable.cpp src/datagen.cpp src/nnue.cpp
   src/movepicker.cpp
-  src/viriformat.cpp)
+  src/viriformat.cpp src/tbprobe_wrap.cpp)
 option(NATIVE "Optimize for this PC's CPU" ON)
 if(NATIVE AND NOT MSVC)
   target_compile_options(engine_core PUBLIC -march=native)
 endif()
-target_include_directories(engine_core PUBLIC src)
+target_include_directories(engine_core PUBLIC src src/fathom)
 
 
 

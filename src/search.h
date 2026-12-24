@@ -12,6 +12,13 @@ namespace search {
 
     constexpr int NO_EVAL = -1'000'000;
     
+    struct StackEntry {
+        int piece = -1;
+        int to = 0;
+        int staticEval = NO_EVAL;
+        int doubleExt = 0;
+        Move killers[2] {};
+    };
     struct SearchInfo{
         uint64_t nodes = 0;
         bool stopped = false;
@@ -19,58 +26,60 @@ namespace search {
         Move bestMove{};
         std::chrono::steady_clock::time_point start;
         int timeLimitMs = 0;
-        Move killers[MAX_PLY][2]{};
-        int evalStack[MAX_PLY + 4];
-        int stackPiece[MAX_PLY + 4];
-        int stackTo[MAX_PLY + 4];
         int maxNodes = 0;
         Move pvTable[MAX_PLY][MAX_PLY];
         int pvLength[MAX_PLY];
         int rootScore = 0;
         uint64_t rootNodes[64][64];
-        int doubleExt[MAX_PLY + 1];
+        StackEntry stack[MAX_PLY + 4];
     };
 
+
+#define SEARCH_PARAMS(X) \
+    X(rfpMargin, "RfpMargin", 90, 20, 200) \
+    X(fpBase, "fpBase", 120, 40,  250) \
+    X(fpMult, "fpMult", 90,  40,  160) \
+    X(seeQuietMargin, "SeeQuietMargin", 45,  15,  120) \
+    X(seeCaptureMargin, "SeeCaptureMargin", 18,  5,  60) \
+    X(lmrBase, "LmrBase", 76,  25,  150) \
+    X(lmrDivisor, "LmrDivisor", 233,  150,  350) \
+    X(lmpBase, "LmpBase", 3,  1,  8) \
+    X(nullMoveReduction, "NullMoveReduction", 3,  2,  5) \
+    X(histMult, "HistMult", 156,  80,  300) \
+    X(histOffset, "HistOffset", 51,  0,  150) \
+    X(histMax, "HistMax", 1514,  800,  2500) \
+    X(aspirationWindow, "AspirationWindow", 25,  10,  150) \
+    X(deltaMargin, "DeltaMargin", 357,  50,  800) \
+    X(histPruneMargin, "HistPruneMargin", 2048,  1000,  4000) \
+    X(razorMargin, "RazorMargin", 250,  100,  450) \
+    X(doubleMargin, "DoubleMargin", 20,  5,  50) \
+    X(doubleExtLimit, "DoubleExtLimit", 6,  2,  12) \
+    X(lmrPv, "LmrPv", 1024,  0,  2048) \
+    X(lmrImproving, "LmrImproving", 1024,  0,  2048) \
+    X(lmrHistDiv, "LmrHistDiv", 8192,  4096,  16384) \
+    X(rfpImproving, "RfpImproving", 90,  0,  160) \
+    X(nmpDepthDiv, "NmpDepthDiv", 3,  2,  6) \
+    X(nmpEvalDiv, "NmpEvalDiv", 200,  100,  400) \
+    X(nmpEvalMax, "NmpEvalMax", 3,  1,  6) \
+    X(lmpMult, "LmpMult", 100,  50,  200) \
+    X(lmpImpDiv, "LmpImpDiv", 200,  120,  300) \
+    X(seBetaMult, "SeBetaMult", 32,  16,  64) \
+    X(qsSeeMargin, "QsSeeMargin", 0,  -50,  150) \
+    X(histMalusMult, "HistMalusMult", 156,  80,  300) \
+    X(histMalusOffset, "HistMalusOffset", 51,  0, 150) \
+    X(histMalusMax, "HistMalusMax", 1514,  800,  2500) \
+    X(captHistMult, "CaptHistMult", 156,  80,  300) \
+    X(captHistOffset, "CaptHistOffset", 51,  0,  150) \
+    X(captHistMax, "CaptHistMax", 1514,  800,  2500) \
+    X(captOrderDiv, "CaptOrderDiv", 8,  2,  32) \
+    X(captSeeDiv, "CaptSeeDiv", 64,  16,  256) \
+    X(corrWeightMax, "CorrWeightMax", 16,  8,  32) \
+    X(aspGrowth, "AspGrowth", 200,  130,  300) 
+
     struct SearchParams {
-        int rfpMargin = 90;
-        int fpBase = 120;
-        int fpMult = 90;
-        int seeQuietMargin = 45;
-        int seeCaptureMargin = 18;
-        int lmrBase = 76;
-        int lmrDivisor = 233;
-        int lmrPv = 1024;
-        int lmrImproving = 1024;
-        int lmrHistDiv = 8192;
-        int lmpBase = 3;
-        int nullMoveReduction = 3;
-        int histMult = 156;
-        int histOffset = 51;
-        int histMax = 1514;
-        int aspirationWindow = 25;
-        int deltaMargin = 357;
-        int histPruneMargin = 2048;
-        int razorMargin = 250;
-        int doubleMargin = 20;
-        int doubleExtLimit = 6;
-        int rfpImproving = 90;
-        int nmpDepthDiv = 3;
-        int nmpEvalDiv = 200;
-        int nmpEvalMax = 3;
-        int lmpMult = 100;
-        int lmpImpDiv = 200;
-        int seBetaMult = 32;
-        int qsSeeMargin = 0;
-        int histMalusMult = 156;
-        int histMalusOffset = 51;
-        int histMalusMax = 1514;
-        int captHistMult = 156;
-        int captHistOffset = 51;
-        int captHistMax = 1514;
-        int captOrderDiv = 8;
-        int captSeeDiv = 64;
-        int corrWeightMax = 16;
-        int aspGrowth = 200;
+        #define X(var, name, def, lo, hi) int var = def;
+            SEARCH_PARAMS(X)
+        #undef X
         bool useFP = true;
         bool useRazoring = false;
         bool useExtensions = true;
