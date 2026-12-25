@@ -28,7 +28,7 @@ namespace search {
         X(histOffset, "HistOffset", 51,  0,  150) \
         X(histMax, "HistMax", 1514,  800,  2500) \
         X(aspirationWindow, "AspirationWindow", 25,  10,  150) \
-        X(deltaMargin, "DeltaMargin", 407,  50,  800) \
+        X(deltaMargin, "DeltaMargin", 451,  50,  800) \
         X(histPruneMargin, "HistPruneMargin", 2048,  1000,  4000) \
         X(razorMargin, "RazorMargin", 250,  100,  450) \
         X(doubleMargin, "DoubleMargin", 20,  5,  50) \
@@ -44,9 +44,9 @@ namespace search {
         X(lmpImpDiv, "LmpImpDiv", 196,  120,  300) \
         X(seBetaMult, "SeBetaMult", 32,  16,  64) \
         X(qsSeeMargin, "QsSeeMargin", -13,  -50,  150) \
-        X(histMalusMult, "HistMalusMult", 156,  80,  300) \
+        X(histMalusMult, "HistMalusMult", 164,  80,  300) \
         X(histMalusOffset, "HistMalusOffset", 51,  0, 150) \
-        X(histMalusMax, "HistMalusMax", 1514,  800,  2500) \
+        X(histMalusMax, "HistMalusMax", 1547,  800,  2500) \
         X(captHistMult, "CaptHistMult", 156,  80,  300) \
         X(captHistOffset, "CaptHistOffset", 51,  0,  150) \
         X(captHistMax, "CaptHistMax", 1514,  800,  2500) \
@@ -75,26 +75,6 @@ namespace search {
    
 };
 
-struct SearchLimits { int softMs = 0, hardMs = 0, depth = MAX_PLY; uint64_t maxNodes = 0; };
-struct SearchResult { Move best{}; int score = 0; uint64_t nodes = 0; };
-
-
-
-
-struct SearchInfo{
-    uint64_t nodes = 0;
-    bool stopped = false;
-    bool canStop = false;
-    Move bestMove{};
-    std::chrono::steady_clock::time_point start;
-    int timeLimitMs = 0;
-    int maxNodes = 0;
-    Move pvTable[MAX_PLY][MAX_PLY];
-    int pvLength[MAX_PLY];
-    int rootScore = 0;
-    uint64_t rootNodes[64][64];
-    StackEntry stack[MAX_PLY + 4];
-};
 
 class Searcher {
     public:

@@ -1,6 +1,7 @@
 #pragma once
 #include <cstdint>
 #include <atomic>
+
 using Bitboard = std::uint64_t;
 
 enum Bound : uint8_t {EXACT, LOWER, UPPER};
@@ -56,6 +57,26 @@ struct StackEntry {
         Move excluded{};
         Move killers[2] {};
         bool nullMove = false;
+};
+struct SearchLimits { int softMs = 0, hardMs = 0, depth = MAX_PLY; uint64_t maxNodes = 0; };
+struct SearchResult { Move best{}; int score = 0; uint64_t nodes = 0; };
+
+
+
+
+struct SearchInfo{
+    uint64_t nodes = 0;
+    bool stopped = false;
+    bool canStop = false;
+    Move bestMove{};
+    std::chrono::steady_clock::time_point start;
+    int timeLimitMs = 0;
+    int maxNodes = 0;
+    Move pvTable[MAX_PLY][MAX_PLY];
+    int pvLength[MAX_PLY];
+    int rootScore = 0;
+    uint64_t rootNodes[64][64];
+    StackEntry stack[MAX_PLY + 4];
 };
 
 
