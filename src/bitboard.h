@@ -5,6 +5,8 @@
 #include <string>
 #include <vector>
 constexpr int MATE = 100'000;
+constexpr int TB_WIN_SCORE = MATE - 500;
+
 constexpr Bitboard intToBitPos(int pos){ return 1ULL << pos;}
 
 constexpr bool hasPiece(Bitboard b, int pos){ return b & intToBitPos(pos);}

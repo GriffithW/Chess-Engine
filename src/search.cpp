@@ -3,6 +3,8 @@
 #include <cstring>
 #include <memory>
 #include "movepicker.h"
+#include "tb.h"
+#include "fathom/tbprobe.h"
 constexpr int INF  = 1'000'000;
 
 
@@ -20,14 +22,8 @@ constexpr int INF  = 1'000'000;
 
 
     std::string Searcher::scoreToUci(int score) {
-    if (score > MATE - 1000) {                       
-        int plies = MATE - score;                    
-        return "mate " + std::to_string((plies + 1) / 2);
-    }
-    if (score < -MATE + 1000) {                      
-        int plies = MATE + score;
-        return "mate -" + std::to_string((plies + 1) / 2);
-    }
+    if (score >  MATE - MAX_PLY) { int plies = MATE - score; return "mate "  + std::to_string((plies + 1) / 2); }
+    if (score < -MATE + MAX_PLY) { int plies = MATE + score; return "mate -" + std::to_string((plies + 1) / 2); }
     return "cp " + std::to_string(score);
     }
 
@@ -238,7 +234,21 @@ constexpr int INF  = 1'000'000;
         if(!pvNode && !excluding && ply > 0 && ttCutoff(tt, depth, alpha, beta, cut))
             return cut;
 
-        
+        if (ply > 0 && !excluding && TB_LARGEST > 0 && board.castlingRights() == 0
+            && board.getHalfMoveClock() == 0 && popcount(board.occupied()) <= (int)TB_LARGEST){
+            int wdl = TB::probeWDL(board);              
+            if (wdl != -1) {
+                int score; Bound b;
+                if (wdl == 2)      { score =  TB_WIN_SCORE - ply; b = LOWER; }
+                else if (wdl == 0) { score = -TB_WIN_SCORE + ply; b = UPPER; }
+                else               { score = 0;                   b = EXACT; }
+
+                if (b == EXACT || (b == LOWER && score >= beta) || (b == UPPER && score <= alpha)) {
+                    storeTT(k, Move{}, score, ply, std::min(depth + 6, MAX_PLY - 1), b);
+                    return b == LOWER ? beta : b == UPPER ? alpha : std::clamp(0, alpha, beta);
+                }
+            }
+        }
 
         
         int rawEval = inCheck ? NO_EVAL : board.nnueEval();

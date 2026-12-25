@@ -19,6 +19,7 @@
 #include "datagen.h"
 #include "history.h"
 
+#include "tb.h"
 int nodes = 0;
 void testMakeUnmake(Board& board, int depth) {
     if (depth == 0) return;
@@ -146,8 +147,6 @@ int main(int argc, char* argv[]){
     #else
         std::cout << "Debug1 build\n";
     #endif
-    //if(!tb_init("syzygy")) std::cerr << "info string failed to initialize Syzgy\n";
-    //std::cerr << "TB largest: " << TB_LARGEST << "\n";
     search::initLMR();
     
     evaluate::initPassedMasks();
@@ -163,6 +162,8 @@ int main(int argc, char* argv[]){
     //board.print();
     attacks::init();
     if(argc >= 4 && std::string(argv[1]) == "datagen"){
+        if(!tb_init("syzygy")) std::cerr << "info string failed to initialize Syzgy\n";
+        std::cerr << "TB largest: " << TB_LARGEST << "\n";
         int games = std::stoi(argv[2]);
         int id    = std::stoi(argv[3]);
         std::string path = "data/gen_" + std::to_string(id) + ".viri";
@@ -178,6 +179,8 @@ int main(int argc, char* argv[]){
         bench(depth > 0 ? depth : 14);
         return 0;
     }
+
+
 
     //std::cout << board.isCheck(WHITE);
     //std::cout << '\n'; 
