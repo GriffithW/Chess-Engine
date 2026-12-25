@@ -1,6 +1,6 @@
 #pragma once
 #include <cstdint>
-
+#include <atomic>
 using Bitboard = std::uint64_t;
 
 enum Bound : uint8_t {EXACT, LOWER, UPPER};
@@ -18,12 +18,34 @@ constexpr int MAX_PLY = 128;
 constexpr int NO_PIECE = -1;
 constexpr int NO_EVAL = -1'000'000;
 
+
 struct Move {
     int from;
     int to;
     int flag;
     int promotion;
     bool operator==(const Move&) const = default;
+};
+
+struct TTProbe {
+    bool hit = false;
+    Move move {};
+    int score = 0;
+    int depth = 0;
+    Bound bound = EXACT;
+};
+
+struct TTEntry {
+            uint64_t key;
+            Move best;
+            int score;
+            int depth;
+            Bound bound;
+        };
+        
+struct TTData{
+    std::atomic<uint64_t> key;
+    std::atomic<uint64_t> data;    
 };
 
 struct StackEntry {

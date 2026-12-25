@@ -534,8 +534,6 @@ void Board::unmakeMove(Move move){
     else if(move.flag & CAPTURE){
         putPiece(info.captured, them, move.to);
     }
-    if(pieceAt(63) == 259)
-        stm = stm;
     putPiece((move.flag & PROMOTION) ? PAWN : piece, stm, move.from);
     
     fullmoveNumber = stm == BLACK ? fullmoveNumber - 1 : fullmoveNumber;

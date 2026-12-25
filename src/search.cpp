@@ -6,13 +6,6 @@
 constexpr int INF  = 1'000'000;
 
 
-
-    TTProbe Searcher::probeTT(uint64_t key, int ply){
-        const auto& e = table->slot(key);
-        if(e.key != key) return {};
-        return {true, e.best, scoreFromTT(e.score, ply), e.depth, e.bound};
-    }
-
     bool Searcher::ttCutoff(const TTProbe& tt, int depth, int alpha, int beta, int& out){
         if(!tt.hit || tt.depth < depth) return false;
         if(tt.bound == EXACT) {out = std::clamp(tt.score, alpha, beta); return true;}
@@ -36,7 +29,7 @@ constexpr int INF  = 1'000'000;
         return "mate -" + std::to_string((plies + 1) / 2);
     }
     return "cp " + std::to_string(score);
-}
+    }
 
     void Searcher::storeKiller(StackEntry* ss, Move m){
         if(ss->killers[0] == m) return;
@@ -138,7 +131,7 @@ constexpr int INF  = 1'000'000;
 
         int oldAlpha = alpha;
 
-        const TTProbe tt = probeTT(board.hashKey(), ply);
+        const TTProbe tt = table->probeTT(board.hashKey(), ply);
         Move ttMove = tt.move;
         Move best = tt.move;
 
@@ -236,7 +229,7 @@ constexpr int INF  = 1'000'000;
         
         //Transpotion table look up
         const uint64_t k = board.hashKey();
-        const TTProbe tt = probeTT(k, ply);
+        const TTProbe tt = table->probeTT(k, ply);
         Move ttMove = tt.move;
         Move best = tt.move;
 

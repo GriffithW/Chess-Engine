@@ -81,15 +81,6 @@ struct SearchResult { Move best{}; int score = 0; uint64_t nodes = 0; };
 
 
 
-struct TTProbe {
-    bool hit = false;
-    Move move {};
-    int score = 0;
-    int depth = 0;
-    Bound bound = EXACT;
-};
-
-
 struct SearchInfo{
     uint64_t nodes = 0;
     bool stopped = false;
