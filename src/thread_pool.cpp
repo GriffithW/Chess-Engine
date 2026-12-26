@@ -52,9 +52,20 @@ void ThreadPool::resize(int n, SharedState& s){
     for(int i = 0; i < n; i++){
         searchers.push_back(std::make_unique<Searcher>(i, s));
     }
-
+    struct Arg { ThreadPool* pool; int id; };
+    pthread_attr_t attr;
+    pthread_attr_init(&attr);
+    pthread_attr_setstacksize(&attr, 8 * 1024 * 1024);
     for(int i = 0; i < n; i++){
-        threads.emplace_back(&ThreadPool::workerLoop, this, i);
+        pthread_t t;
+        auto entry = [](void* p) -> void*{
+            std::unique_ptr<Arg> a(static_cast<Arg*>(p));
+            a->pool->workerLoop(a->id);
+            return nullptr;
+        };
+        if(pthread_create(&t, &attr, entry, new Arg{this, i}) != 0)
+            std::abort();
+        threads.push_back(t);
     }
 }
 void ThreadPool::clear(){
@@ -71,6 +82,6 @@ void ThreadPool::shutdown(){
         quitting = true;
     }
     cv.notify_all();
-    for (auto& t : threads) t.join();
+    for (auto& t : threads) pthread_join(t, nullptr);
     threads.clear();
 }

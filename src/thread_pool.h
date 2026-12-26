@@ -1,6 +1,6 @@
 #pragma once
 #include "bitboard.h"
-#include <thread>
+#include <pthread.h>
 #include <mutex>
 #include <condition_variable>
 #include "board.h"
@@ -22,7 +22,7 @@ class ThreadPool {
         void shutdown();
 
         std::vector<std::unique_ptr<Searcher>> searchers;
-        std::vector<std::thread> threads;
+        std::vector<pthread_t> threads;
         SharedState* shared;
         SearchResult res;
         std::mutex mtx;
