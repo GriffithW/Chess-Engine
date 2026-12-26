@@ -8,8 +8,22 @@
 #include <cmath>
 #include <climits>
 #include "history.h"
+#include "timemanager.h"
 
+struct alignas(64) NodeCounter { std::atomic<uint64_t> n{0}; };
+struct SharedState {
+    SearchLimits limits;
+    std::atomic<bool> stop{false};
+    TranspositionTable table;
+    std::vector<NodeCounter> nodes;
 
+    uint64_t totalNodes() const {
+        uint64_t sum = 0;
+        for(const auto& c : nodes)
+            sum += c.n.load(std::memory_order_relaxed);
+        return sum;
+        }
+};
 
 inline int LMR_TABLE[64][256];
 namespace search {
@@ -79,23 +93,30 @@ namespace search {
 class Searcher {
     public:
 
-    explicit Searcher(TranspositionTable* table, const Board& root) : table(table), board(root), hist(board){}
+    explicit Searcher(int id, SharedState& shared) : id(id), shared(shared), hist(board), timemanager(shared.limits){ table = &shared.table;}
 
     template<bool DATAGEN>
-    SearchResult searchImpl(const Board& root, const SearchLimits& limits);
+    SearchResult startImpl();
 
-    inline SearchResult search(const Board& root, const SearchLimits& limits){
-        return searchImpl<false>(root, limits);
+    void setPosition(const Board& root);
+
+    inline SearchResult start(){
+        return startImpl<false>();
     }
     void clearHist() { hist.clearHistory();}
     //int qsearchScore(const Board& root);;
     private:
         SearchInfo info{};
+        int id = 0;
+        SharedState& shared;
         TranspositionTable* table;
         Board board;
         History hist;
-
+        TimeManager timemanager;
+        int lastScore = 0;
+        void countNode();
         std::string pvString() const;
+        void printInfo(int depth, int score);
         void checkTime();
         void pickMoveQ(MoveList& moves, int scores[], int start);
         
@@ -111,9 +132,13 @@ class Searcher {
         int quiescence(int alpha, int beta, int ply);
 
         template <bool DATAGEN>
+        int aspirationSearch(int depth);
+
+        template <bool DATAGEN>
         int negamaxImpl(int depth, int alpha, int beta, int ply);
 
         inline int negamax(int depth, int alpha, int beta, int ply){
             return negamaxImpl<false>(depth, alpha, beta, ply);
         }
 };
+

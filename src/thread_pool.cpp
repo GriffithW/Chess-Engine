@@ -1,52 +1,76 @@
-// #include "thread_pool.h"
+#include "thread_pool.h"
 
 
-// void ThreadPool::workerLoop(int id){
-//     uint64_t seen = 0;
-//     while(true){
+void ThreadPool::workerLoop(int id){
+    uint64_t seen = 0;
+    while(true){
 
-//         {
-//             std::unique_lock lock(mtx);
-//             cv.wait(lock, [&] {return quitting || generation != seen;});
-//             if (quitting) return;
-//             seen = generation;
-//         }
+        {
+            std::unique_lock lock(mtx);
+            cv.wait(lock, [&] {return quitting || generation != seen;});
+            if (quitting) return;
+            seen = generation;
+        }
         
-//         searchers[id].start();
+        SearchResult r = searchers[id]->start();
 
-//         if(id == 0) shared->stop = true;
-//         {
-//             std::lock_guard lock(mtx);
-//             if(--running == 0) cvDone.notify_all();
-//         }
+        if(id == 0){
+            shared->stop = true;
+            res = r;
+        }
+        {
+            std::lock_guard lock(mtx);
+            if(--running == 0) cvDone.notify_all();
+        }
 
-//     }
-// }
+    }
+}
 
-// void ThreadPool::startSearch(const Board& root){
-//     waitForSearch();
-//     shared->stop = false;
-//     {
-//         std::lock_guard lock(mtx);
-//         running = (int)searchers.size();
-//         generation++;
-//     }
-//     cv.notify_all();
-// }
+void ThreadPool::startSearch(const Board& root, SearchLimits& limits){
+    waitForSearch();
+    shared->limits = limits;
+    shared->stop = false;
+    for (auto& s : searchers) s->setPosition(root);
+    {
+        std::lock_guard lock(mtx);
+        running = (int)searchers.size();
+        generation++;
+    }
+    cv.notify_all();
+}
 
-// void ThreadPool::resize(int n, SharedState& s){
-//     shutdown();
-//     quitting = false;
-//     searchers.clear();
-//     for(int i = 0; i < n; i++){
-//         searchers.push_back(std::make_unique<Searcher>(i, s));
-//     }
+void ThreadPool::waitForSearch(){
+    std::unique_lock lock(mtx);
+    cvDone.wait(lock, [&] { return running == 0; });
+}
+void ThreadPool::resize(int n, SharedState& s){
+    shutdown();
+    shared = &s;
+    quitting = false;
+    searchers.clear();
+    s.nodes = std::vector<NodeCounter>(n);
+    for(int i = 0; i < n; i++){
+        searchers.push_back(std::make_unique<Searcher>(i, s));
+    }
 
-//     for(int i = 0; i < n; i++){
-//         threads.emplace_back(&ThreadPool::workerLoop, this, i);
-//     }
-// }
-
-// void ThreadPool::shutdown(){
-
-// }
+    for(int i = 0; i < n; i++){
+        threads.emplace_back(&ThreadPool::workerLoop, this, i);
+    }
+}
+void ThreadPool::clear(){
+    for(auto& s : searchers){
+        s->clearHist();
+    }
+}
+void ThreadPool::shutdown(){
+    if(threads.empty()) return;
+    stopSearch();
+    waitForSearch();
+    {
+        std::lock_guard lock(mtx);
+        quitting = true;
+    }
+    cv.notify_all();
+    for (auto& t : threads) t.join();
+    threads.clear();
+}

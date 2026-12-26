@@ -5,11 +5,13 @@
 #include "datagen.h"
 #include "history.h"
 #include "fathom/tbprobe.h"
+#include "thread_pool.h"
 
 const std::string START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 namespace uci{
     namespace{
-        TranspositionTable tt;
+        SharedState shared;
+        ThreadPool pool;
         int mb = 16;
         int moveOverhead = 100;
         bool parseMove(const Board& board, std::string s, Move& move){
@@ -54,7 +56,7 @@ namespace uci{
             }
         }
 
-        void handleGo(Board& board, std::istringstream& ss, Searcher& searcher){
+        void handleGo(Board& board, std::istringstream& ss){
             int wtime = 0, btime = 0, winc = 0, binc = 0, depth = 0, movetime = 0, movestogo = 0;
             std::string token;
             while(ss >> token){
@@ -86,18 +88,18 @@ namespace uci{
             int maxDepth = depth ? depth : 64;
         
             SearchLimits limits = {soft, hard, maxDepth, 0};
-            SearchResult res = searcher.search(board, limits);
-            Move best = res.best;
-            std::cout << "bestmove " << moveToString(best) << std::endl;
+            pool.startSearch(board, limits);
+            
         }
     }
 
     void uciLoop(){
         Board board;                               
         board.loadBoardFromFEN(START_FEN);
-        tt.resize(16);
+        pool.resize(1, shared);
+        shared.table.resize(16);
+        pool.clear();
         std::string line;
-        auto searcher = std::make_unique<Searcher>(&tt, board);
         while(std::getline(std::cin, line)){
             std::istringstream ss(line);
             std::string cmd;
@@ -107,7 +109,7 @@ namespace uci{
                 std::cout << "id name MyEngine\n"
                           << "id author Griffith\n"
                           << "option name Hash type spin default 16 min 1 max 4096\n"
-                          << "option name Threads type spin default 1 min 1 max 1\n"
+                          << "option name Threads type spin default 1 min 1 max 256\n"
                           << "option name Move Overhead type spin default 100 min 0 max 5000\n"
                           << "option name SyzygyPath type string default <empty>\n";
                           #define X(var, name, def, lo, hi) \
@@ -121,9 +123,10 @@ namespace uci{
                           << "uciok" << std::endl;
             }
             else if(cmd == "isready") std::cout << "readyok" <<std::endl;
-            else if(cmd == "ucinewgame") {board.loadBoardFromFEN(START_FEN); tt.resize(mb); searcher->clearHist();}
+            else if(cmd == "ucinewgame") {pool.waitForSearch(); pool.clear(); board.loadBoardFromFEN(START_FEN); shared.table.resize(mb);}
             else if(cmd == "position") handlePosition(board, ss);
-            else if(cmd == "go") handleGo(board, ss, *searcher);
+            else if(cmd == "go") handleGo(board, ss);
+            else if(cmd == "stop" ) pool.stopSearch();
             else if (cmd == "setoption") {
                 std::string token, name, value;
                 ss >> token;                                  
@@ -132,7 +135,8 @@ namespace uci{
 
                 ss >> value;
 
-                if(name == "Hash"){tt.resize(std::clamp(std::stoi(value), 1, 4096)); mb = std::stoi(value);}
+                if(name == "Hash"){pool.waitForSearch(); int v = std::clamp(std::stoi(value), 1, 4096); shared.table.resize(v); mb = v;}
+                else if(name == "Threads") {pool.stopSearch(); pool.waitForSearch(); pool.resize(std::clamp(std::stoi(value), 1, 256), shared);}
                 else if (name == "Move Overhead") moveOverhead = std::stoi(value);
                 #define X(var, pname, def, lo, hi) else if (name == pname) search::params.var = std::stoi(value);
                 SEARCH_PARAMS(X)
@@ -148,7 +152,11 @@ namespace uci{
                 }
                 if(name == "LmrBase" || name == "LmrDivisor") search::initLMR();
                 }
-            else if(cmd == "quit") break;
+            else if(cmd == "quit"){
+                pool.stopSearch();
+                pool.waitForSearch();     
+                break;
+            }
             
         }
     }

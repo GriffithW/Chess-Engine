@@ -14,7 +14,9 @@ add_library(engine_core STATIC src/board.cpp src/movegen.cpp
   src/movepicker.cpp
   src/viriformat.cpp src/tbprobe_wrap.cpp
   src/history.cpp
-  src/tb.cpp)
+  src/tb.cpp
+  src/timemanager.cpp
+  src/thread_pool.cpp)
 option(NATIVE "Optimize for this PC's CPU" ON)
 if(NATIVE AND NOT MSVC)
   target_compile_options(engine_core PUBLIC -march=native)

@@ -1,22 +1,20 @@
+#pragma once
 #include "bitboard.h"
 #include <thread>
 #include <mutex>
 #include <condition_variable>
 #include "board.h"
 #include "search.h"
-struct SharedState {
-    SearchLimits limits;
-    std::atomic<bool> stop{false};
-    TranspositionTable table;
-};
+
 class ThreadPool {
 
     public:
         void resize(int n, SharedState& shared);
-        void startSearch(const Board& root);
+        void startSearch(const Board& root, SearchLimits& limits);
         void stopSearch(){shared->stop = true;}
         void waitForSearch();
         void clear();
+        SearchResult result() {waitForSearch(); return res;}
         ~ThreadPool(){shutdown();}
 
     private:
@@ -26,7 +24,7 @@ class ThreadPool {
         std::vector<std::unique_ptr<Searcher>> searchers;
         std::vector<std::thread> threads;
         SharedState* shared;
-
+        SearchResult res;
         std::mutex mtx;
         std::condition_variable cv;
         std::condition_variable cvDone;

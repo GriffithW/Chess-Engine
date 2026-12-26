@@ -18,8 +18,10 @@
 #include "evaluate.h"
 #include "datagen.h"
 #include "history.h"
-
+#include "thread_pool.h"
 #include "tb.h"
+
+
 int nodes = 0;
 void testMakeUnmake(Board& board, int depth) {
     if (depth == 0) return;
@@ -105,7 +107,7 @@ void perftDivide(Board& board, int depth) {
 
 // Searches a fixed set of positions to a fixed depth and reports nodes per second.
 // The total node count is the same every run unless the search or evaluation changes.
-void bench(int depth) {
+void bench(int depth, int threads) {
     const std::string positions[] = {
         "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
         "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
@@ -113,17 +115,20 @@ void bench(int depth) {
         "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1",
     };
     Board board;
-    TranspositionTable table; 
+    SharedState  shared;
+    shared.limits.depth = depth;
+    ThreadPool pool;
+    pool.resize(threads, shared);
     uint64_t totalNodes = 0;
     double totalSeconds = 0;
-    auto s = std::make_unique<Searcher>(&table, board);
     for (const std::string& fen : positions) {
         board.loadBoardFromFEN(fen);
-        table.resize(16);
+        pool.waitForSearch();
+        shared.table.resize(16);
         uint64_t searched = 0;
         auto start = std::chrono::steady_clock::now();
-        
-        SearchResult res = s->search(board, {0, 0, depth, 0});
+        pool.startSearch(board, shared.limits);
+        SearchResult res = pool.result();
         std::chrono::duration<double> elapsed = std::chrono::steady_clock::now() - start;
         searched = res.nodes;
         totalNodes += searched;
@@ -176,7 +181,8 @@ int main(int argc, char* argv[]){
     
     if (argc > 1 && std::string(argv[1]) == "bench") {
         int depth = argc > 2 ? std::atoi(argv[2]) : 14;
-        bench(depth > 0 ? depth : 14);
+        int threads = argc > 3 ? std::clamp(std::atoi(argv[3]), 1, 8) : 1;
+        bench(depth > 0 ? depth : 14, threads > 0 ? threads : 1);
         return 0;
     }
 

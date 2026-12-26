@@ -1,6 +1,7 @@
 #pragma once
 #include <cstdint>
 #include <atomic>
+#include <chrono>
 
 using Bitboard = std::uint64_t;
 
@@ -65,18 +66,13 @@ struct SearchResult { Move best{}; int score = 0; uint64_t nodes = 0; };
 
 
 struct SearchInfo{
-    uint64_t nodes = 0;
-    bool stopped = false;
-    bool canStop = false;
     Move bestMove{};
-    std::chrono::steady_clock::time_point start;
-    int timeLimitMs = 0;
-    int maxNodes = 0;
     Move pvTable[MAX_PLY][MAX_PLY];
     int pvLength[MAX_PLY];
     int rootScore = 0;
     uint64_t rootNodes[64][64];
     StackEntry stack[MAX_PLY + 4];
+    bool canStop = false;
 };
 
 
