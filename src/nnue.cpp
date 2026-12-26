@@ -18,8 +18,8 @@ namespace nnue {
         int pIdx(int color) {return color == WHITE ? 0 : 1;} 
     }
 
-    int featureIndex(int perspective, int color, int type, int sq, bool mirrored){
-        if(mirrored) sq ^= 7;
+    int featureIndex(int perspective, int color, int type, int sq){
+        //if(mirrored) sq ^= 7;
         if(perspective == WHITE){
             sq ^= 56;
         }
@@ -29,11 +29,13 @@ namespace nnue {
     }
     
 #if defined(__AVX2__)
-    void add(const int16_t* parent, int16_t* child, const int16_t* addRow){
-        for(int i = 0; i < H; i += 16){
-            
-        }
-    }
+    // void add(int16_t* acc, const int16_t* addRow){
+    //     for(int i = 0; i < H; i += 16){
+    //         __m256i v = _mm256_load_si256(reinterpret_cast<const __m256i*>(acc + i));
+    //         v = _mm256_add_epi16(v, _mm256_load_si256(reinterpret_cast<const __m256i*>(addRow + i)));
+    //         _mm256_store_si256(reinterpret_cast<__m256i*>(acc + i), v);
+    //     }
+    // }
     void addSub(const int16_t* parent, int16_t* child, const int16_t* addRow, const int16_t* subRow){
         for(int i = 0; i < H; i += 16){
             __m256i v = _mm256_load_si256(reinterpret_cast<const __m256i*>(parent + i));
@@ -184,6 +186,9 @@ namespace nnue {
         sum += net.outBias[bucket];
         return sum * SCALE / (QA * QB);
     }
+
+#endif
+
     void add(Accumulator& acc, int color, int type, int sq){
         for(int p : {WHITE, BLACK}) {
             const int16_t* row = net.ftWeights[featureIndex(p, color,  type, sq)];
@@ -191,9 +196,6 @@ namespace nnue {
             for(int i = 0; i < H; i++) a[i] += row[i];
         }
     }
-
-#endif
-
 
 
 

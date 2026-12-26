@@ -47,6 +47,8 @@ void ThreadPool::resize(int n, SharedState& s){
     shutdown();
     shared = &s;
     quitting = false;
+    generation = 0;
+    running = 0;
     searchers.clear();
     s.nodes = std::vector<NodeCounter>(n);
     for(int i = 0; i < n; i++){
