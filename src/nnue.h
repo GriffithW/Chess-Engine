@@ -9,7 +9,7 @@ class Board;
 
 namespace nnue{
     constexpr int INPUTS = 768;
-    constexpr int H = 256;
+    constexpr int H = 512;
     constexpr int QA = 255;
     constexpr int QB = 64;
     constexpr int SCALE = 400;
@@ -37,6 +37,7 @@ namespace nnue{
     };
     extern Network net;
     
+    void initKingBucketTable();
     void loadEmbedded();
     bool load(const std::string& path);
     void initRandom(uint32_t seed);
