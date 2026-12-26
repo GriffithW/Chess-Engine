@@ -49,16 +49,14 @@ void Datagen::genData(int n, const std::string& path, uint64_t seed){
     gen.seed(seed);
     SharedState shared;
     shared.table.resize(16);
+    shared.nodes = std::vector<NodeCounter>(1);
     auto searcher = std::make_unique<Searcher>(0, shared);
 
     for(int i = 0; i < n; i++){
 
-        shared.limits.depth = 10;
-        shared.limits.maxNodes = 5000;
         board.loadBoardFromFEN(START_FEN);
         searcher->clearHist();
         shared.table.resize(32); 
-        shared.nodes = std::vector<NodeCounter>(1);
 
         bool noMove = false;
         int randomPlies = 8 + (gen() % 2);
@@ -68,9 +66,7 @@ void Datagen::genData(int n, const std::string& path, uint64_t seed){
         if(noMove) continue;
 
         int openEval = 0;
-        searcher->setPosition(board);
-        shared.stop = false;
-        SearchResult res = searcher->startImpl<true>();
+        SearchResult res = searcher->search(board, {0, 0, 10, 5000, true});
         openEval = res.score;
         if(std::abs(openEval) > 200) continue;
 
@@ -79,10 +75,7 @@ void Datagen::genData(int n, const std::string& path, uint64_t seed){
         ViriWriter writer(path);
         writer.startGame(board);
 
-        shared.limits.depth = 60;
-        shared.limits.maxNodes = 10000;
         for(int ply = 0; ply < 400; ply++){
-            
             
             if(!hasLegalMove(board)){
                 result = board.isCheck(board.sideToMove())
@@ -91,9 +84,7 @@ void Datagen::genData(int n, const std::string& path, uint64_t seed){
                 break;
             }
             int evalOut = 0;
-            shared.stop = false;
-            searcher->setPosition(board);
-            res = searcher->startImpl<true>();
+            res = searcher->search(board, {0, 0, 60, 10000, true});
             Move m = res.best;
             evalOut = res.score;
 

@@ -156,6 +156,8 @@ int main(int argc, char* argv[]){
     
     evaluate::initPassedMasks();
     
+    attacks::init();
+    zobrist::zobristHashInit();
     
     nnue::loadEmbedded();
     //auto start = std::chrono::steady_clock::now();
@@ -165,7 +167,6 @@ int main(int argc, char* argv[]){
     //r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -
     board.loadBoardFromFEN("rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8");
     //board.print();
-    attacks::init();
     if(argc >= 4 && std::string(argv[1]) == "datagen"){
         if(!tb_init("syzygy")) std::cerr << "info string failed to initialize Syzgy\n";
         std::cerr << "TB largest: " << TB_LARGEST << "\n";

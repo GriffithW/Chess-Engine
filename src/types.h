@@ -59,7 +59,7 @@ struct StackEntry {
         Move killers[2] {};
         bool nullMove = false;
 };
-struct SearchLimits { int softMs = 0, hardMs = 0, depth = MAX_PLY; uint64_t maxNodes = 0; };
+struct SearchLimits { int softMs = 0, hardMs = 0, depth = MAX_PLY; uint64_t maxNodes = 0; bool silent = false;};
 struct SearchResult { Move best{}; int score = 0; uint64_t nodes = 0; };
 
 

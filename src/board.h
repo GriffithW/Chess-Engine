@@ -5,7 +5,7 @@
 #include "bitboard.h"
 #include <random>
 #include "nnue.h"
-
+#include "zobrist.h"
 struct UndoInfo {
     int captured;      
     int castling;
@@ -73,7 +73,6 @@ public:
     NullUndo makeNullMove();
 
     void unmakeNullMove(const NullUndo& undo);
-    void zobristHashInit();
 
     Bitboard attackersTo(int sq, Bitboard occ) const;
     void refreshAccumulator();
@@ -106,20 +105,14 @@ private:
     int stm = WHITE;
     std::vector<uint64_t> hashHistory;
     std::vector<UndoInfo> history;
-    uint64_t PIECE_KEYS[2][6][64];
-
-    uint64_t SIDE_KEY;
-
-    uint64_t EP_KEYS[8];
-    uint64_t CASTLE_KEYS[16];
 
     
     void putPiece(int type, int color, int pos){
         setBit(bitboards[type], pos);
         setBit(bitboards[color], pos);
         pieceOn[pos] = type;
-        hash ^= PIECE_KEYS[color - WHITE][type][pos];
-        if(type == PAWN) pawnHash ^= PIECE_KEYS[color - WHITE][type][pos];
+        hash ^= zobrist::PIECE_KEYS[color - WHITE][type][pos];
+        if(type == PAWN) pawnHash ^= zobrist::PIECE_KEYS[color - WHITE][type][pos];
         #if defined(NNUE_SIMD)
         if(updateNNUE) delta.addPiece(color, type, pos);
 
@@ -132,14 +125,14 @@ private:
         setBit(bitboards[type], pos);
         setBit(bitboards[color], pos);
         pieceOn[pos] = type;
-        hash ^= PIECE_KEYS[color - WHITE][type][pos];
-        if(type == PAWN) pawnHash ^= PIECE_KEYS[color - WHITE][type][pos];
+        hash ^= zobrist::PIECE_KEYS[color - WHITE][type][pos];
+        if(type == PAWN) pawnHash ^= zobrist::PIECE_KEYS[color - WHITE][type][pos];
         if(updateNNUE) nnue::add(accStack[accTop], color, type, pos);
         
     }
 
     void removePieceLoad(int type, int color, int pos){
-        hash ^= PIECE_KEYS[color - WHITE][type][pos];
+        hash ^= zobrist::PIECE_KEYS[color - WHITE][type][pos];
         clearBit(bitboards[type], pos);
         clearBit(bitboards[color], pos);
         pieceOn[pos] = NO_PIECE;
@@ -160,11 +153,11 @@ private:
         std::exit(1);
     }
 #endif
-        hash ^= PIECE_KEYS[color - WHITE][type][pos];
+        hash ^= zobrist::PIECE_KEYS[color - WHITE][type][pos];
         clearBit(bitboards[type], pos);
         clearBit(bitboards[color], pos);
         pieceOn[pos] = NO_PIECE;
-        if(type == PAWN) pawnHash ^= PIECE_KEYS[color - WHITE][type][pos];
+        if(type == PAWN) pawnHash ^= zobrist::PIECE_KEYS[color - WHITE][type][pos];
         #if defined(NNUE_SIMD)
             if(updateNNUE) delta.subPiece(color, type, pos);
         #else

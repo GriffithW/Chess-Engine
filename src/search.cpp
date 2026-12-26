@@ -122,7 +122,13 @@ constexpr int INF  = 1'000'000;
     //     if(tt.empty()) tt.resize(1);
     //     return quiescence(-INF, INF, 0);
     // }
-
+    bool Searcher::shouldAbort(){
+        uint64_t n = shared.nodes[id].n.load(std::memory_order_relaxed);
+        if(shared.limits.maxNodes && n >= shared.limits.maxNodes) shared.stop = true;
+        if(id == 0 && (n & 2047) == 0 && info.canStop && timemanager.hardLimitReached())
+            shared.stop = true;
+        return shared.stop.load(std::memory_order_relaxed);
+    }
     void Searcher::setPosition(const Board& root){
         info.bestMove = Move{}; info.rootScore = 0;
         lastScore = 0;
@@ -133,12 +139,47 @@ constexpr int INF  = 1'000'000;
         info.canStop = false;
         shared.nodes[id].n.store(0, std::memory_order_relaxed);
     }
+    int Searcher::lmrReduction(int depth, int newDepth, int legal, bool pvNode, bool improving, int histScore){
+        int R = LMR_TABLE[std::min(depth, 63)][std::min(legal, 255)];
+        R -= histScore * 1024 / search::params.lmrHistDiv;
+        R -= pvNode * search::params.lmrPv;
+        if(!improving)
+            R += search::params.lmrImproving;
+        R = std::clamp(R / 1024, 0, newDepth - 1);
+        return R;
+    }
+    Searcher::SingularResult Searcher::singularExtension(const TTProbe& tt, int depth, int beta, int ply, bool pvNode, StackEntry* ss){
+        
+        SingularResult r;
+        int ttScore = tt.score;
+        if(std::abs(ttScore) >= MATE - 1000) return r;
 
+        int singularBeta = ttScore - search::params.seBetaMult * depth / 16;
+        int singularDepth = (depth - 1) / 2;
+        
+        ss->excluded = tt.move;
+        int s = negamax(singularDepth, singularBeta - 1, singularBeta, ply);
+        ss->excluded = Move{};
+
+        if(shared.stop.load(std::memory_order_relaxed)) return r;
+
+        if(s < singularBeta){
+            r.extension = 1;
+            if(search::params.useExtensions && !pvNode && ss->doubleExt < search::params.doubleExtLimit){
+                int db = singularBeta - search::params.doubleMargin;
+                ss->excluded = tt.move;
+                int s2 = negamax(singularDepth, db - 1, db, ply);
+                ss->excluded = Move{};
+                if(shared.stop.load(std::memory_order_relaxed)) return r;
+                if(s2 < db) r.extension = 2;
+            }
+        }
+        else if(singularBeta >= beta) r.cutoff = true;   
+        else if(search::params.useExtensions && ttScore >= beta) r.extension = -1;
+        return r;
+    }
     int Searcher::quiescence(int alpha, int beta, int ply){
-        if (id == 0 && (shared.nodes[id].n.load(std::memory_order_relaxed) & 2047) == 0){
-            if(info.canStop && timemanager.hardLimitReached()) shared.stop = true;
-        }  
-        if (shared.stop.load(std::memory_order_relaxed)) return 0;
+        if (shouldAbort()) return 0;
 
         countNode();
         bool inCheck = board.isCheck(board.sideToMove());
@@ -216,25 +257,14 @@ constexpr int INF  = 1'000'000;
         return alpha;
     }
 
-        template<bool DATAGEN>
-    int Searcher::negamaxImpl(int depth, int alpha, int beta, int ply){
+    int Searcher::negamax(int depth, int alpha, int beta, int ply){
         info.pvLength[ply] = ply;
-        
-        if(id == 0 && (shared.nodes[id].n.load(std::memory_order_relaxed) & 2047) == 0){
-            if (info.canStop && timemanager.hardLimitReached()) shared.stop = true;
-        }   
 
-        if (shared.stop.load(std::memory_order_relaxed)) return 0;
+        if (shouldAbort()) return 0;
 
         if(ply > 0 && (board.isRepetition() || board.isFiftyMoves())) return 0;
         if(ply >= MAX_PLY - 1) return board.nnueEval();
 
-        if constexpr (DATAGEN){
-            if(shared.limits.maxNodes <= shared.nodes[id].n.load(std::memory_order_relaxed)){
-                shared.stop = true;
-                return 0;
-            }
-        }
 
 
         StackEntry* ss = &info.stack[ply + 2];
@@ -313,27 +343,18 @@ constexpr int INF  = 1'000'000;
             ss->nullMove = true;
             
             NullUndo undo = board.makeNullMove();
-            int score = -negamaxImpl<DATAGEN>(depth - R, -beta, -beta + 1, ply + 1);
+            int score = -negamax(depth - R, -beta, -beta + 1, ply + 1);
             board.unmakeNullMove(undo);
             ss->nullMove = false;
 
             if(shared.stop.load(std::memory_order_relaxed)) return 0;
 
-            if constexpr (DATAGEN){
-                if(shared.limits.maxNodes <= shared.nodes[id].n.load(std::memory_order_relaxed)){
-                    shared.stop = true;
-                    return 0;
-            }}
             if(score >= beta) return beta;
         }
 
         int oldAlpha = alpha;
         int legal = 0;
 
-        int prev1Piece = (ss - 1)->piece;
-        int prev1To    = (ss - 1)->to;
-        int prev2Piece = (ss - 2)->piece;
-        int prev2To    = (ss - 2)->to;
 
         MovePicker picker(board, ttMove, ss->killers[0], ss->killers[1], ply, info, hist);
         //for late move pruning
@@ -388,34 +409,12 @@ constexpr int INF  = 1'000'000;
             int extension = 0;
             if(m == ttMove && !excluding && ply > 0 && depth >= 8 && tt.hit
                && tt.depth >= depth - 3 && (tt.bound == LOWER || tt.bound == EXACT)){
-                int ttScore = tt.score;
-
-                if(std::abs(ttScore) < MATE - 1000){
-
-                    ss->excluded = ttMove;
-                    int singularBeta = ttScore - search::params.seBetaMult * depth / 16;
-                    int singularDepth = (depth - 1) / 2;
-                    int s = negamaxImpl<DATAGEN>(singularDepth, singularBeta - 1, singularBeta, ply);
-                    ss->excluded = Move{};
-
-                    if(shared.stop.load(std::memory_order_relaxed)) return 0;
-                    if(s < singularBeta){
-                        extension = 1;
-                        if(search::params.useExtensions && !pvNode && ss->doubleExt < search::params.doubleExtLimit){
-                            int db = singularBeta - search::params.doubleMargin;
-                            ss->excluded = ttMove;
-                            int s2 = negamaxImpl<DATAGEN>(singularDepth, db - 1, db, ply);
-                            ss->excluded = Move{};
-                            if(shared.stop.load(std::memory_order_relaxed)) return 0;
-                            if(s2 < db) extension = 2;
-                        }
-                    }else if(singularBeta >= beta){
-                        return beta;   // multi-cut
-                    }
-                    else if(search::params.useExtensions && ttScore >= beta)
-                        extension = -1;
-                }
+                SingularResult se = singularExtension(tt, depth, beta, ply, pvNode, ss);
+                if(shared.stop.load(std::memory_order_relaxed)) return 0;
+                if(se.cutoff) return beta;
+                extension = se.extension;
             }
+
             (ss + 1)->doubleExt = ss->doubleExt + (extension >= 2); 
             ss->piece = pieceIndex(us, board.pieceAt(m.from));
             ss->to = m.to;
@@ -436,26 +435,21 @@ constexpr int INF  = 1'000'000;
             int newDepth = depth - 1 + extension;
 
             if(legal == 1){
-                score = -negamaxImpl<DATAGEN>(newDepth, -beta, -alpha, ply + 1);
+                score = -negamax(newDepth, -beta, -alpha, ply + 1);
             }else{
                 
                 int R = 0;
                 if(depth >= 3 && legal > 3 && quiet && !inCheck && !givesCheck){
-                    R = LMR_TABLE[std::min(depth, 63)][std::min(legal, 255)];
-                    R -= histScore * 1024 / search::params.lmrHistDiv;
-                    R -= pvNode * search::params.lmrPv;
-                    if(!improving)
-                        R += search::params.lmrImproving;
-                    R = std::clamp(R / 1024, 0, newDepth - 1);
+                    R = lmrReduction(depth, newDepth, legal, pvNode, improving, histScore);
                 }
 
-                score = -negamaxImpl<DATAGEN>(newDepth - R, -alpha - 1, -alpha, ply + 1);
+                score = -negamax(newDepth - R, -alpha - 1, -alpha, ply + 1);
 
                 if( score > alpha && R > 0)
-                    score = -negamaxImpl<DATAGEN>(newDepth, -alpha - 1, -alpha, ply + 1);
+                    score = -negamax(newDepth, -alpha - 1, -alpha, ply + 1);
 
                 if(score > alpha && score < beta)
-                    score = -negamaxImpl<DATAGEN>(newDepth, -beta, -alpha, ply + 1);
+                    score = -negamax(newDepth, -beta, -alpha, ply + 1);
             }
             
             board.unmakeMove(m);
@@ -463,12 +457,9 @@ constexpr int INF  = 1'000'000;
             if(ply == 0)
                 info.rootNodes[m.from][m.to] += shared.nodes[id].n.load(std::memory_order_relaxed) - nodeBefore;
 
-            if (shared.stop.load(std::memory_order_relaxed)) { return 0;}
-            if constexpr (DATAGEN){
-                if(shared.limits.maxNodes <= shared.nodes[id].n.load(std::memory_order_relaxed)){
-                    shared.stop = true;
-                    return 0;
-            }}
+            if (shared.stop.load(std::memory_order_relaxed))
+                return 0;
+            
             if(score >= beta){
                 if(ply == 0){
                     info.bestMove = m;
@@ -545,7 +536,6 @@ constexpr int INF  = 1'000'000;
     }
 
 
-    template<bool DATAGEN>
     int Searcher::aspirationSearch(int depth){
          int delta = search::params.aspirationWindow;
             int alpha = depth <= 5 ? -INF : lastScore - delta;
@@ -553,7 +543,7 @@ constexpr int INF  = 1'000'000;
             int score;
             while(true){
                 info.stack[2].doubleExt = 0;
-                score = negamaxImpl<DATAGEN>(depth, alpha, beta, 0);
+                score = negamax(depth, alpha, beta, 0);
                 if(shared.stop.load(std::memory_order_relaxed)) break;
                 delta = delta * search::params.aspGrowth / 100;
                 if(score <= alpha && alpha > -INF) alpha = delta > 1000 ? -INF : score - delta;
@@ -563,8 +553,7 @@ constexpr int INF  = 1'000'000;
             return score;
     }
 
-        template<bool DATAGEN>
-    SearchResult Searcher::startImpl(){
+    SearchResult Searcher::start(){
         SearchResult res;
         Move best{};
         int stability = 0;
@@ -574,11 +563,11 @@ constexpr int INF  = 1'000'000;
         for(int i = 1; i <= shared.limits.depth; ++i){
             if(id == 0 && info.canStop && timemanager.shouldStop()) break;
             
-            int score = aspirationSearch<DATAGEN>(i);
+            int score = aspirationSearch(i);
             if(shared.stop.load(std::memory_order_relaxed)) {
                 if(id == 0 && i > 1){ 
                     best = info.bestMove; 
-                    if constexpr (!DATAGEN){
+                    if (!shared.limits.silent){
                         if (info.pvLength[0] > 0)
                             printInfo(i, info.rootScore);
                     }
@@ -589,7 +578,7 @@ constexpr int INF  = 1'000'000;
             best = info.bestMove;
             info.canStop = true;
             
-                if constexpr (!DATAGEN){
+                if (!shared.limits.silent){
                     if(id == 0){  
                         printInfo(i, lastScore);
                     }
@@ -608,31 +597,29 @@ constexpr int INF  = 1'000'000;
                 timemanager.updateSoftLimit(std::min<double>(shared.limits.softMs / 2.0 * nodeScale * STABILITY[stability], shared.limits.hardMs));
             }
 
-
         }
-        if constexpr (DATAGEN){
+        
+        if(id == 0){
+            res.nodes = shared.totalNodes();
             res.nodes = shared.nodes[id].n.load(std::memory_order_relaxed);
             res.score = lastScore;
         }
-        else{
-            if(id == 0){
-                res.nodes = shared.totalNodes();
-            }
-        }
+        
         res.best = best;
         if(id == 0){
             shared.stop = true;
-            if constexpr(!DATAGEN)
+            if (!shared.limits.silent)
                 std::cout << "bestmove " << moveToString(best) << std::endl;
         }
         
         return res;
     }
 
-    template SearchResult Searcher::startImpl<false>();
-    template SearchResult Searcher::startImpl<true>();
-    template int Searcher::negamaxImpl<false>(int, int, int, int);
-    template int Searcher::negamaxImpl<true>(int, int, int, int);
-    template int Searcher::aspirationSearch<false>(int);
-    template int Searcher::aspirationSearch<true>(int);
+    SearchResult Searcher::search(const Board& root, const SearchLimits& limits){
+        shared.limits = limits;
+        shared.stop = false;
+        setPosition(root);
+        return start();
+    }
+
 

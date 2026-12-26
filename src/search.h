@@ -95,15 +95,14 @@ class Searcher {
 
     explicit Searcher(int id, SharedState& shared) : id(id), shared(shared), hist(board), timemanager(shared.limits){ table = &shared.table;}
 
-    template<bool DATAGEN>
-    SearchResult startImpl();
+    void clearHist() { hist.clearHistory();}
+
+    SearchResult start();
 
     void setPosition(const Board& root);
-
-    inline SearchResult start(){
-        return startImpl<false>();
-    }
-    void clearHist() { hist.clearHistory();}
+    SearchResult search(const Board& root, const SearchLimits& limits);
+    Searcher(const Searcher&) = delete;
+    Searcher& operator=(const Searcher&) = delete;
     //int qsearchScore(const Board& root);;
     private:
         SearchInfo info{};
@@ -119,11 +118,10 @@ class Searcher {
         void printInfo(int depth, int score);
         void checkTime();
         void pickMoveQ(MoveList& moves, int scores[], int start);
-        
+        bool shouldAbort();
         std::string scoreToUci(int score);
         bool moveGivesCheck(Move m);
         bool isQuiet(Move m) const;
-
         void storeTT(uint64_t key, Move m, int score, int ply, int depth, Bound b);
         void storeKiller(StackEntry* ss, Move m);
         bool ttCutoff(const TTProbe& tt, int depth, int alpha, int beta, int& out);
@@ -131,14 +129,12 @@ class Searcher {
         TTProbe probeTT(uint64_t key, int ply);
         int quiescence(int alpha, int beta, int ply);
 
-        template <bool DATAGEN>
         int aspirationSearch(int depth);
 
-        template <bool DATAGEN>
-        int negamaxImpl(int depth, int alpha, int beta, int ply);
+        int negamax(int depth, int alpha, int beta, int ply);
 
-        inline int negamax(int depth, int alpha, int beta, int ply){
-            return negamaxImpl<false>(depth, alpha, beta, ply);
-        }
+        struct SingularResult {int extension = 0; bool cutoff = false; };
+        SingularResult singularExtension(const TTProbe& tt, int depth, int beta, int ply, bool pvNode, StackEntry* ss);
+        int lmrReduction(int depth, int newDepth, int legal, bool pvNode, bool improving, int histScore);
 };
 

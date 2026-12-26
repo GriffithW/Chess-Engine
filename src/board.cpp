@@ -183,20 +183,7 @@ bool Board::isRepetition() const {
         if(hashHistory[size - back] == hash) return true;
     return false;
 }
-void Board::zobristHashInit(){
-        std::mt19937_64 rng(0x9E3779B97F4A7C15ULL);
-        for(auto& color : PIECE_KEYS){
-            for(auto& type : color){
-                for(auto& key : type){
-                    key = rng();
-                }
-            }
-        }
-        SIDE_KEY = rng();
 
-        for(auto& key : EP_KEYS) key = rng();
-        for(auto& key : CASTLE_KEYS) key = rng();
-    }
 void Board::refreshAccumulator(){
     nnue:: Accumulator acc;
     accTop = 0;
@@ -221,7 +208,6 @@ bool Board::loadBoardFromFEN(const std::string& fen){
     refreshAccumulator();
     hashHistory.clear();
     history.clear();
-    zobristHashInit();
     std::istringstream ss(fen);
     std::string positions, sidesTurn, castleRights, ep;
     std::fill(std::begin(pieceOn), std::end(pieceOn), -1);
@@ -263,17 +249,17 @@ bool Board::loadBoardFromFEN(const std::string& fen){
         else if(c == 'k') castling |= BK_CASTLE;
         else if(c == 'q') castling |= BQ_CASTLE;
     }
-    hash ^= CASTLE_KEYS[castling];
+    hash ^= zobrist::CASTLE_KEYS[castling];
 
     epSquare = (ep == "-" || ep.size() != 2) ? -1 : ('8' - ep[1]) * 8 + (ep[0] - 'a');
 
     if(epSquare != -1)
-        hash ^= EP_KEYS[epSquare % 8];
+        hash ^= zobrist::EP_KEYS[epSquare % 8];
 
     stm = sidesTurn == "w" ? WHITE : BLACK;
 
     if(stm == BLACK)
-        hash ^= SIDE_KEY;
+        hash ^= zobrist::SIDE_KEY;
 
     refreshAccumulator();
     return true;
@@ -339,8 +325,8 @@ bool Board::isPsuedoLegal(Move m) const {
 NullUndo Board::makeNullMove(){
     NullUndo undo{ epSquare, halfmoveClock };
     hashHistory.push_back(hash);
-    stm = stm == WHITE ? BLACK : WHITE; hash ^= SIDE_KEY; 
-    if(epSquare != -1){ hash ^= EP_KEYS[epSquare % 8]; epSquare = -1; }
+    stm = stm == WHITE ? BLACK : WHITE; hash ^= zobrist::SIDE_KEY; 
+    if(epSquare != -1){ hash ^= zobrist::EP_KEYS[epSquare % 8]; epSquare = -1; }
     halfmoveClock = 0;
     return undo; 
 }
@@ -359,21 +345,21 @@ uint64_t Board::computeHash(){
     while(o){
         int p = getLSB(o);
         clearBit(o, p);
-        h ^= PIECE_KEYS[1][pieceAt(p)][p];
+        h ^= zobrist::PIECE_KEYS[1][pieceAt(p)][p];
     }
     o = occupiedColor(WHITE);
     while(o){
         int p = getLSB(o);
         clearBit(o, p);
-        h ^= PIECE_KEYS[0][pieceAt(p)][p];
+        h ^= zobrist::PIECE_KEYS[0][pieceAt(p)][p];
     }
     if(epSquare != -1)
-        h ^= EP_KEYS[epSquare % 8];
+        h ^= zobrist::EP_KEYS[epSquare % 8];
 
-    h ^= CASTLE_KEYS[castling];
+    h ^= zobrist::CASTLE_KEYS[castling];
 
     if(stm == BLACK)
-        h ^= SIDE_KEY; 
+        h ^= zobrist::SIDE_KEY; 
 
     return h;
 }
@@ -453,15 +439,15 @@ void Board::makeMove(Move move){
     int piece = pieceAt(move.from);
     UndoInfo info = {-1, castling, epSquare, halfmoveClock, hash, pawnHash};
 
-    if(epSquare != -1) hash ^= EP_KEYS[epSquare % 8];
+    if(epSquare != -1) hash ^= zobrist::EP_KEYS[epSquare % 8];
 
     
     halfmoveClock = (piece == PAWN) | (move.flag & CAPTURE) ? 0 : halfmoveClock + 1;
 
-    hash ^= CASTLE_KEYS[castling];
+    hash ^= zobrist::CASTLE_KEYS[castling];
     epSquare = -1;
     castling &= CASTLE_MASK[move.from] & CASTLE_MASK[move.to];
-    hash ^= CASTLE_KEYS[castling];
+    hash ^= zobrist::CASTLE_KEYS[castling];
 
     
 
@@ -471,7 +457,7 @@ void Board::makeMove(Move move){
         int sq = stm == WHITE ? move.from - 8 : move.from + 8;
         if(epCapturable(sq, them)){
             epSquare = sq;
-            hash ^= EP_KEYS[epSquare % 8];
+            hash ^= zobrist::EP_KEYS[epSquare % 8];
         }
     }
     else if(move.flag & EN_PASSANT){
@@ -493,7 +479,7 @@ void Board::makeMove(Move move){
     history.push_back(info);
 
     fullmoveNumber = stm == BLACK ? fullmoveNumber + 1 : fullmoveNumber;
-    hash ^= SIDE_KEY;
+    hash ^= zobrist::SIDE_KEY;
     stm = them;
     #if defined (NNUE_SIMD)
         nnue::apply(accStack[accTop], accStack[accTop + 1], delta);
