@@ -18,7 +18,8 @@ namespace nnue {
         int pIdx(int color) {return color == WHITE ? 0 : 1;} 
     }
 
-    int featureIndex(int perspective, int color, int type, int sq){
+    int featureIndex(int perspective, int color, int type, int sq, bool mirrored){
+        if(mirrored) sq ^= 7;
         if(perspective == WHITE){
             sq ^= 56;
         }

@@ -37,6 +37,7 @@ namespace nnue{
     };
     extern Network net;
     
+    void initKingBucketTable();
     void loadEmbedded();
     bool load(const std::string& path);
     void initRandom(uint32_t seed);
