@@ -81,6 +81,7 @@ public:
     bool isPsuedoLegal(Move m) const;
     int getHalfMoveClock() const {return halfmoveClock;}
     int getFullMoveNumber() const {return fullmoveNumber;}
+    bool isMirrored(int color) const {return (FILES[4] | FILES[5] | FILES[6] | FILES[7]) & bitboards[color] & bitboards[KING]; }
 private:
 
     #ifndef NDEBUG
@@ -89,6 +90,7 @@ private:
     std::string debugFenBefore;
     #endif
 
+    nnue::FinnyTable finny;
     uint64_t pawnHash = 0;
     std::vector<nnue::Accumulator> accStack;
     int accTop = 0;
@@ -106,7 +108,6 @@ private:
     std::vector<uint64_t> hashHistory;
     std::vector<UndoInfo> history;
 
-    bool isMirrored(int color){return (FILES[4] | FILES[5] | FILES[6] | FILES[7]) & bitboards[color] & bitboards[KING]; }
     void putPiece(int type, int color, int pos){
         setBit(bitboards[type], pos);
         setBit(bitboards[color], pos);
@@ -117,7 +118,7 @@ private:
         if(updateNNUE) delta.addPiece(color, type, pos);
 
         #else
-            if(updateNNUE) nnue::add(accStack[accTop], color, type, pos);
+            if(updateNNUE) nnue::add(accStack[accTop], color, type, pos, *this);
         #endif
     }
 
@@ -127,19 +128,8 @@ private:
         pieceOn[pos] = type;
         hash ^= zobrist::PIECE_KEYS[color - WHITE][type][pos];
         if(type == PAWN) pawnHash ^= zobrist::PIECE_KEYS[color - WHITE][type][pos];
-        if(updateNNUE) nnue::add(accStack[accTop], color, type, pos);
-        
     }
 
-    void removePieceLoad(int type, int color, int pos){
-        hash ^= zobrist::PIECE_KEYS[color - WHITE][type][pos];
-        clearBit(bitboards[type], pos);
-        clearBit(bitboards[color], pos);
-        pieceOn[pos] = NO_PIECE;
-
-        if(updateNNUE) nnue::sub(accStack[accTop], color, type, pos);
-        
-    }
 
     void removePiece(int type, int color, int pos){
         #ifndef NDEBUG
@@ -161,7 +151,7 @@ private:
         #if defined(NNUE_SIMD)
             if(updateNNUE) delta.subPiece(color, type, pos);
         #else
-        if(updateNNUE) nnue::sub(accStack[accTop], color, type, pos);
+        if(updateNNUE) nnue::sub(accStack[accTop], color, type, pos, *this);
         #endif
     }
 

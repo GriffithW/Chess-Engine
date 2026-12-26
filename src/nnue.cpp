@@ -18,24 +18,34 @@ namespace nnue {
         int pIdx(int color) {return color == WHITE ? 0 : 1;} 
     }
 
-    int featureIndex(int perspective, int color, int type, int sq){
-        //if(mirrored) sq ^= 7;
+    int featureIndex(int perspective, int color, int type, int sq, bool mirrored){
         if(perspective == WHITE){
             sq ^= 56;
         }
+        if(mirrored) sq ^= 7;
         int rel = (color == perspective) ? 0 : 1;
         return rel * 384 + type * 64 + sq;
 
     }
+
+    bool mirrorOf(const Board& b, int p) { return MIRROR && b.isMirrored(p); }
+    int bucketOf(const Board& b, int p) {return mirrorOf(b, p) ? 1 : 0; }
     
 #if defined(__AVX2__)
-    // void add(int16_t* acc, const int16_t* addRow){
-    //     for(int i = 0; i < H; i += 16){
-    //         __m256i v = _mm256_load_si256(reinterpret_cast<const __m256i*>(acc + i));
-    //         v = _mm256_add_epi16(v, _mm256_load_si256(reinterpret_cast<const __m256i*>(addRow + i)));
-    //         _mm256_store_si256(reinterpret_cast<__m256i*>(acc + i), v);
-    //     }
-    // }
+    void addRow(int16_t* acc, const int16_t* row){
+        for(int i = 0; i < H; i += 16){
+            __m256i v = _mm256_load_si256(reinterpret_cast<const __m256i*>(acc + i));
+            v = _mm256_add_epi16(v, _mm256_load_si256(reinterpret_cast<const __m256i*>(row + i)));
+            _mm256_store_si256(reinterpret_cast<__m256i*>(acc + i), v);
+        }
+    }
+    void subRow(int16_t* acc, const int16_t* row){
+        for(int i = 0; i < H; i += 16){
+            __m256i v = _mm256_load_si256(reinterpret_cast<const __m256i*>(acc + i));
+            v = _mm256_sub_epi16(v, _mm256_load_si256(reinterpret_cast<const __m256i*>(row + i)));
+            _mm256_store_si256(reinterpret_cast<__m256i*>(acc + i), v);
+        }
+    }
     void addSub(const int16_t* parent, int16_t* child, const int16_t* addRow, const int16_t* subRow){
         for(int i = 0; i < H; i += 16){
             __m256i v = _mm256_load_si256(reinterpret_cast<const __m256i*>(parent + i));
@@ -86,6 +96,15 @@ namespace nnue {
         return _mm_cvtsi128_si64(s);
     }
     #elif defined(__ARM_NEON)
+        void addRow(int16_t* acc, const int16_t* row){
+            for(int i = 0; i < H; i += 8) 
+                vst1q_s16(acc + i, vaddq_s16(vld1q_s16(acc + i), vld1q_s16(row + i)));
+            }
+        void subRow(int16_t* acc, const int16_t* subRow){
+            for(int i = 0; i < H; i += 8) 
+                vst1q_s16(acc + i, vsubq_s16(vld1q_s16(acc + i), vld1q_s16(row + i)));
+            }
+        }
         void addSub(const int16_t* parent, int16_t* child, const int16_t* addRow, const int16_t* subRow){
             for(int i = 0; i < H; i += 8){
                 int16x8_t v = vld1q_s16(parent + i);
@@ -131,32 +150,35 @@ namespace nnue {
         }
     #endif
     #if defined(NNUE_SIMD)
-    void apply(const Accumulator& parent, Accumulator& child, const Delta& d){
-        for(int p : { WHITE, BLACK}) {
-            int pi = pIdx(p);
-            const int16_t* in = parent.v[pi];
-            int16_t* out = child.v[pi];
+    
+    
 
-            auto row = [&](int c, int t, int s){
-                return net.ftWeights[featureIndex(p, c, t, s)];
-            };
+    void applyPerspective(int p, const Accumulator& parent, Accumulator& child, const Delta& d, bool mirrored){
+        
+        int pi = pIdx(p);
+        const int16_t* in = parent.v[pi];
+        int16_t* out = child.v[pi];
 
-            if(d.addCount == 1 && d.subCount == 1){
-                addSub(in, out, row(d.addColor[0], d.addType[0], d.addSq[0]),
-                                row(d.subColor[0], d.subType[0], d.subSq[0]));
-            }
-            else if(d.addCount == 1 && d.subCount == 2){
-                addSubSub(in, out, row(d.addColor[0], d.addType[0], d.addSq[0]),
-                                    row(d.subColor[0], d.subType[0], d.subSq[0]),
-                                    row(d.subColor[1], d.subType[1], d.subSq[1]));
-            }
-            else{
-                addAddSubSub(in, out, row(d.addColor[0], d.addType[0], d.addSq[0]),
-                                    row(d.addColor[1], d.addType[1], d.addSq[1]),
-                                    row(d.subColor[0], d.subType[0], d.subSq[0]),
-                                    row(d.subColor[1], d.subType[1], d.subSq[1]));
-            }
+        auto row = [&](int c, int t, int s){
+            return net.ftWeights[featureIndex(p, c, t, s, mirrored)];
+        };
+
+        if(d.addCount == 1 && d.subCount == 1){
+            addSub(in, out, row(d.addColor[0], d.addType[0], d.addSq[0]),
+                            row(d.subColor[0], d.subType[0], d.subSq[0]));
         }
+        else if(d.addCount == 1 && d.subCount == 2){
+            addSubSub(in, out, row(d.addColor[0], d.addType[0], d.addSq[0]),
+                                row(d.subColor[0], d.subType[0], d.subSq[0]),
+                                row(d.subColor[1], d.subType[1], d.subSq[1]));
+        }
+        else{
+            addAddSubSub(in, out, row(d.addColor[0], d.addType[0], d.addSq[0]),
+                                row(d.addColor[1], d.addType[1], d.addSq[1]),
+                                row(d.subColor[0], d.subType[0], d.subSq[0]),
+                                row(d.subColor[1], d.subType[1], d.subSq[1]));
+        }
+        
     }
     int evaluate(const Accumulator& acc, int sideToMove, int bucket){
         const int16_t* us = acc.v[pIdx(sideToMove)];
@@ -169,7 +191,8 @@ namespace nnue {
         return static_cast<int>(sum * SCALE / (QA * QB));
     }
 #else
-
+    void addRow(int16_t* acc, const int16_t* row){ for(int i = 0; i < H; i++) acc[i] += row[i]; }
+    void subRow(int16_t* acc, const int16_t* row){ for(int i = 0; i < H; i++) acc[i] -= row[i]; }
     int evaluate(const Accumulator& acc, int sideToMove, int bucket){
         const int16_t* us = acc.v[pIdx(sideToMove)];
         const int16_t* them = acc.v[pIdx(sideToMove == WHITE ? BLACK : WHITE)];
@@ -188,10 +211,42 @@ namespace nnue {
     }
 
 #endif
+    void refreshFromFinny(const Board& b, FinnyTable& ft, Accumulator& out, int p){
+        int bucket = bucketOf(b, p);
+        bool mirror = mirrorOf(b, p);
+        FinnyEntry& e = ft.e[pIdx(p)][bucket];
 
-    void add(Accumulator& acc, int color, int type, int sq){
+        for(int c : {WHITE, BLACK}){
+            for(int t = PAWN; t <= KING; t++){
+                Bitboard now = b.getPieceType(t, c);
+                Bitboard added = now & ~e.pieces[pIdx(c)][t];
+                Bitboard removed = e.pieces[pIdx(c)][t] & ~now;
+                while(added) {
+                    int sq = getLSB(added);
+                    clearBit(added, sq); 
+                    addRow(e.acc, net.ftWeights[featureIndex(p, c, t, sq, mirror)]);
+                }
+                while(removed) {
+                    int sq = getLSB(removed);
+                    clearBit(removed, sq); 
+                    subRow(e.acc, net.ftWeights[featureIndex(p, c, t, sq, mirror)]);
+                }
+                e.pieces[pIdx(c)][t] = now;
+            }
+        }
+        std::memcpy(out.v[pIdx(p)], e.acc, sizeof(e.acc));
+    }
+    
+    void FinnyTable::reset(){
+    for(auto& persp : e)
+        for(auto& entry : persp){
+            std::memcpy(entry.acc, net.ftBias, sizeof(entry.acc));
+            std::memset(entry.pieces, 0, sizeof(entry.pieces));
+        }
+    }
+    void add(Accumulator& acc, int color, int type, int sq, const Board& b){
         for(int p : {WHITE, BLACK}) {
-            const int16_t* row = net.ftWeights[featureIndex(p, color,  type, sq)];
+            const int16_t* row = net.ftWeights[featureIndex(p, color,  type, sq, mirrorOf(b, p))];
             int16_t* a = acc.v[pIdx(p)];
             for(int i = 0; i < H; i++) a[i] += row[i];
         }
@@ -199,9 +254,9 @@ namespace nnue {
 
 
 
-    void sub(Accumulator& acc, int color, int type, int sq){
+    void sub(Accumulator& acc, int color, int type, int sq, const Board& b){
         for(int p : {WHITE, BLACK}) {
-            const int16_t* row = net.ftWeights[featureIndex(p, color,  type, sq)];
+            const int16_t* row = net.ftWeights[featureIndex(p, color,  type, sq, mirrorOf(b, p))];
             int16_t* a = acc.v[pIdx(p)];
             for(int i = 0; i < H; i++) a[i] -= row[i];
         }
@@ -237,7 +292,7 @@ namespace nnue {
     __asm__(".section __TEXT,__const\n"
             ".p2align 6\n"
             "_net_begin:\n"
-            ".incbin \"nets/net512_gen2data_v1.bin\"\n"
+            ".incbin \"nets/net512_gen2data_v2.bin\"\n"
             "_net_end:\n"
             ".text\n");
 #else

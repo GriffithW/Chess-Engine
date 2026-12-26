@@ -185,23 +185,10 @@ bool Board::isRepetition() const {
 }
 
 void Board::refreshAccumulator(){
-    nnue:: Accumulator acc;
     accTop = 0;
-    for(int p = 0; p < 2; p++){
-        std::copy(std::begin(nnue::net.ftBias), std::end(nnue::net.ftBias), acc.v[p]);
-    }
-
-    for(int color : {WHITE, BLACK}){
-        for(int type = PAWN; type <= KING; type++){
-            Bitboard bb = getPieceType(type, color);
-            while(bb){
-                int sq = getLSB(bb);
-                clearBit(bb, sq);
-                nnue::add(acc, color, type, sq);
-            }
-        }
-    }
-    accStack[accTop] = acc;
+    finny.reset();
+    nnue::refreshFromFinny(*this, finny, accStack[0], WHITE);
+    nnue::refreshFromFinny(*this, finny, accStack[0], BLACK);
 }
 bool Board::loadBoardFromFEN(const std::string& fen){
     accTop = 0;
@@ -435,7 +422,7 @@ void Board::makeMove(Move move){
     #endif
     int us = stm;
     int them = us == WHITE ? BLACK : WHITE;
-    bool mirrorBefore = isMirrored(stm);
+    bool mirrorBefore = nnue::mirrorOf(*this, stm);
     hashHistory.push_back(hash);
     int piece = pieceAt(move.from);
     UndoInfo info = {-1, castling, epSquare, halfmoveClock, hash, pawnHash};
@@ -482,9 +469,23 @@ void Board::makeMove(Move move){
     fullmoveNumber = stm == BLACK ? fullmoveNumber + 1 : fullmoveNumber;
     hash ^= zobrist::SIDE_KEY;
     stm = them;
+    
     #if defined (NNUE_SIMD)
-        nnue::apply(accStack[accTop], accStack[accTop + 1], delta);
+        nnue::Accumulator& parent = accStack[accTop];
+        nnue::Accumulator& child  = accStack[accTop + 1];
+        if(piece == KING && nnue::mirrorOf(*this, us) != mirrorBefore){
+            nnue::applyPerspective(them, parent, child, delta, nnue::mirrorOf(*this, them));
+            nnue::refreshFromFinny(*this, finny, child, us);
+        }
+        else{
+            nnue::applyPerspective(WHITE, parent, child, delta, nnue::mirrorOf(*this, WHITE));
+            nnue::applyPerspective(BLACK, parent, child, delta, nnue::mirrorOf(*this, BLACK));
+        }
         accTop++;
+    #else 
+        if(piece == KING && nnue::mirrorOf(*this, us) != mirrorBefore){
+            nnue::refreshFromFinny(*this, finny, child, us);
+        }
     #endif
 }
 

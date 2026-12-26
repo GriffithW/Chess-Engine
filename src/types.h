@@ -63,8 +63,6 @@ struct SearchLimits { int softMs = 0, hardMs = 0, depth = MAX_PLY; uint64_t maxN
 struct SearchResult { Move best{}; int score = 0; uint64_t nodes = 0; };
 
 
-
-
 struct SearchInfo{
     Move bestMove{};
     Move pvTable[MAX_PLY][MAX_PLY];

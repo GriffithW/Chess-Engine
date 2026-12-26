@@ -36,8 +36,22 @@ namespace nnue{
 
     };
     extern Network net;
-    
+    constexpr int NUM_BUCKETS = 2;
+    constexpr bool MIRROR = false;
+    struct FinnyEntry {
+        alignas(64) int16_t acc[H];
+        Bitboard pieces[2][6];
+    };
+
+    struct FinnyTable {
+        FinnyEntry e[2][NUM_BUCKETS];
+        void reset();
+    };
+
+    int bucketOf(const Board& b, int p);
+    bool mirrorOf(const Board& b, int p);
     void initKingBucketTable();
+    void refreshFromFinny(const Board& b, FinnyTable& ft, Accumulator& out, int p);
     void loadEmbedded();
     bool load(const std::string& path);
     void initRandom(uint32_t seed);
@@ -46,12 +60,12 @@ namespace nnue{
 
     #if defined(NNUE_SIMD)
     void addSub(const int16_t* parent, int16_t* child, const int16_t* addRow, const int16_t* subRow);
-    void apply(const Accumulator& parent, Accumulator& child, const Delta& d);
+    void applyPerspective(int p, const Accumulator& parent, Accumulator& child, const Delta& d, bool mirrored);
     
     int64_t screluDot(const int16_t* acc, const int16_t* weights);
     #endif
-    void add(Accumulator& acc, int color, int type, int sq);
-    void sub(Accumulator& acc, int color, int type, int sq);
+    void add(Accumulator& acc, int color, int type, int sq, const Board& b);
+    void sub(Accumulator& acc, int color, int type, int sq, const Board& b);
     int evaluate(const Accumulator& acc, int sideToMove, int bucket);
 
     int outputBucket(const Board& board);
