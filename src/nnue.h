@@ -37,7 +37,7 @@ namespace nnue{
     };
     extern Network net;
     constexpr int NUM_BUCKETS = 2;
-    constexpr bool MIRROR = false;
+    constexpr bool MIRROR = true;
     struct FinnyEntry {
         alignas(64) int16_t acc[H];
         Bitboard pieces[2][6];
