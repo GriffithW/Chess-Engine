@@ -243,7 +243,7 @@ namespace nnue {
 #else
     namespace {
     alignas(64) const unsigned char EMBEDDED[] = {
-        #embed "../nets/net512_gen2data_v1.bin"
+        #embed "../nets/net512_gen2data_v2.bin"
     };
     }
 #endif
