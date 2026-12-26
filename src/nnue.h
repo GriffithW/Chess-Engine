@@ -9,7 +9,7 @@ class Board;
 
 namespace nnue{
     constexpr int INPUTS = 768;
-    constexpr int H = 512;
+    constexpr int H = 256;
     constexpr int QA = 255;
     constexpr int QB = 64;
     constexpr int SCALE = 400;
