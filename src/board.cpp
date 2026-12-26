@@ -435,6 +435,7 @@ void Board::makeMove(Move move){
     #endif
     int us = stm;
     int them = us == WHITE ? BLACK : WHITE;
+    bool mirrorBefore = isMirrored(stm);
     hashHistory.push_back(hash);
     int piece = pieceAt(move.from);
     UndoInfo info = {-1, castling, epSquare, halfmoveClock, hash, pawnHash};

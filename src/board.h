@@ -106,7 +106,7 @@ private:
     std::vector<uint64_t> hashHistory;
     std::vector<UndoInfo> history;
 
-    
+    bool isMirrored(int color){return (FILES[4] | FILES[5] | FILES[6] | FILES[7]) & bitboards[color] & bitboards[KING]; }
     void putPiece(int type, int color, int pos){
         setBit(bitboards[type], pos);
         setBit(bitboards[color], pos);
