@@ -229,13 +229,13 @@ void add(Accumulator& acc, int color, int type, int sq){
     __asm__(".section __TEXT,__const\n"
             ".p2align 6\n"
             "_net_begin:\n"
-            ".incbin \"nets/net_256_256128.bin\"\n"
+            ".incbin \"nets/net512_gen2data_v1.bin\"\n"
             "_net_end:\n"
             ".text\n");
 #else
     namespace {
     alignas(64) const unsigned char EMBEDDED[] = {
-        #embed "../nets/net_256_256128.bin"
+        #embed "../nets/net512_gen2data_v1.bin"
     };
     }
 #endif
