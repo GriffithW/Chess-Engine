@@ -59,8 +59,7 @@ public:
     return hash == o.hash && stm == o.stm && castling == o.castling && epSquare == o.epSquare
         && halfmoveClock == o.halfmoveClock && fullmoveNumber == o.fullmoveNumber
         && std::equal(pieceOn, pieceOn + 64, o.pieceOn)
-        && std::equal(bitboards, bitboards + 8, o.bitboards)
-        && accStack[accTop] == o.accStack[o.accTop];
+        && std::equal(bitboards, bitboards + 8, o.bitboards);
 }
 
     uint64_t hashKey() const {return hash;}
@@ -73,10 +72,10 @@ public:
     NullUndo makeNullMove();
 
     void unmakeNullMove(const NullUndo& undo);
-
+    nnue::FinnyTable& getFinnyTable(){return finny;}
     Bitboard attackersTo(int sq, Bitboard occ) const;
     void refreshAccumulator();
-    int nnueEval() const;
+    int nnueEval();
     bool seeGE(Move m, int threshhold) const;
     bool isPsuedoLegal(Move m) const;
     int getHalfMoveClock() const {return halfmoveClock;}
@@ -92,7 +91,7 @@ private:
 
     nnue::FinnyTable finny;
     uint64_t pawnHash = 0;
-    std::vector<nnue::Accumulator> accStack;
+    std::vector<nnue::AccEntry> accStack;
     int accTop = 0;
     nnue::Delta delta;
     bool updateNNUE = true;
@@ -114,12 +113,10 @@ private:
         pieceOn[pos] = type;
         hash ^= zobrist::PIECE_KEYS[color - WHITE][type][pos];
         if(type == PAWN) pawnHash ^= zobrist::PIECE_KEYS[color - WHITE][type][pos];
-        #if defined(NNUE_SIMD)
-        if(updateNNUE) delta.addPiece(color, type, pos);
+        
+        if(updateNNUE) accStack[accTop].delta.addPiece(color, type, pos);
 
-        #else
-            if(updateNNUE) nnue::add(accStack[accTop], color, type, pos, *this);
-        #endif
+       
     }
 
     void putPieceLoad(int type, int color, int pos){
@@ -148,11 +145,9 @@ private:
         clearBit(bitboards[color], pos);
         pieceOn[pos] = NO_PIECE;
         if(type == PAWN) pawnHash ^= zobrist::PIECE_KEYS[color - WHITE][type][pos];
-        #if defined(NNUE_SIMD)
-            if(updateNNUE) delta.subPiece(color, type, pos);
-        #else
-        if(updateNNUE) nnue::sub(accStack[accTop], color, type, pos, *this);
-        #endif
+        
+        if(updateNNUE) accStack[accTop].delta.subPiece(color, type, pos);
+        
     }
 
     void movePiece(int type, int color, int from, int to){
