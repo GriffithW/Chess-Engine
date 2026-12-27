@@ -20,7 +20,7 @@ constexpr int popcount(Bitboard b){return std::popcount(b);}
 constexpr int getLSB(Bitboard b){return std::countr_zero(b);}
 
 constexpr int getMSB(Bitboard b){return 63 - std::countl_zero(b);}
-
+constexpr bool isNoisy(Move m){ return m.flag & (CAPTURE | PROMOTION); }
 constexpr int scoreToTT(int s, int ply)   { return s >  MATE - 1000 ? s + ply : s < -MATE + 1000 ? s - ply : s; }
 constexpr int scoreFromTT(int s, int ply) { return s >  MATE - 1000 ? s - ply : s < -MATE + 1000 ? s + ply : s; }
 constexpr int pieceIndex(int color, int type){ return (color == WHITE ? 0 : 6) + type;}

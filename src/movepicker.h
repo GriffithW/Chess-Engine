@@ -4,17 +4,18 @@
 #include "search.h"
 
 class MovePicker {
+    enum Stage { TT, GEN_NOISY, GOOD_NOISY, KILLER1, KILLER2, GEN_QUIET, QUIET, BAD_NOISY, DONE };
     public:
         MovePicker(Board& board, Move ttMove, Move killer1, Move killer2, int ply, 
-            const SearchInfo& info, const History& hist)
+            const SearchInfo& info, const History& hist, bool qsearch = false)
             : board(board), ttMove(ttMove), killer1(killer1), killer2(killer2), ply(ply), 
-            info(info), hist(hist) {}
+            info(info), hist(hist), qs(qsearch){}
 
         Move next();
         void skipQuiets(){skip = true;}
         bool validKiller(Move m) const;
+        Stage getStage(){return stage;}
     private:
-        enum Stage { TT, GEN_NOISY, GOOD_NOISY, KILLER1, KILLER2, GEN_QUIET, QUIET, BAD_NOISY, DONE };
         void pickMove(MoveList& moves, int scores[], int start);
         Board& board;
         Move ttMove, killer1, killer2;
@@ -28,7 +29,7 @@ class MovePicker {
         MoveList noisy, quiet;
         int noisyScores[256], quietScores[256];
         int idx = 0;
-
+        bool qs = false;
         Move bad[256];
         int badCount = 0, badIdx = 0;
         

@@ -188,9 +188,9 @@ constexpr int INF  = 1'000'000;
     }
     int Searcher::quiescence(int alpha, int beta, int ply){
         if (shouldAbort()) return 0;
-
         countNode();
         bool inCheck = board.isCheck(board.sideToMove());
+        if (ply >= MAX_PLY - 1) return inCheck ? 0 : hist.correctEval(board.nnueEval());
 
 
         int oldAlpha = alpha;
@@ -215,19 +215,12 @@ constexpr int INF  = 1'000'000;
                 alpha = standpat;
             
         }
-        MoveList moves;
-        movegen::generateMoves(board, moves, inCheck ? ALL_MOVES : CAPTURES_ONLY);
-
+        MovePicker picker(board, ttMove, Move{}, Move{},  ply, info, hist, true);
+        if(!inCheck) picker.skipQuiets();
 
         int legal = 0;
-        int scores[256];
-        for(int i = 0; i < moves.count; ++i){
-            scores[i] = hist.scoreMoveQ(moves[i], ttMove);
-        }
-
-        for(int i = 0; i < moves.count; ++i){
-            pickMoveQ(moves, scores, i);
-            Move m = moves[i];
+        Move m;
+        while(!((m = picker.next()) == Move{})){
 
             if(!inCheck && !board.seeGE(m, -search::params.qsSeeMargin)) continue;
             

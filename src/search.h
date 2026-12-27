@@ -117,7 +117,6 @@ class Searcher {
         std::string pvString() const;
         void printInfo(int depth, int score);
         void checkTime();
-        void pickMoveQ(MoveList& moves, int scores[], int start);
         bool shouldAbort();
         std::string scoreToUci(int score);
         bool moveGivesCheck(Move m);

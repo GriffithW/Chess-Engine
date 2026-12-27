@@ -66,14 +66,6 @@
         if((ss - 2)->piece >= 0) gravity(contHist[(ss - 2)->piece][(ss - 2)->to][piece][m.to], bonus);
     }
 
-        int History::scoreMoveQ(const Move& m, const Move& ttMove) const {
-        if(m == ttMove) return 1000;
-        if((m.flag & PROMOTION) && m.promotion == QUEEN) return 200;
-        if(!(m.flag & CAPTURE)) return 0;
-        int victim = (m.flag & EN_PASSANT) ? PAWN : board.pieceAt(m.to);
-        return 100 + victim * 10 - board.pieceAt(m.from);
-    }
-
     void History::clearHistory(){
         std::memset(contHist, 0, sizeof(contHist));
     std::memset(captHist, 0, sizeof(captHist));
