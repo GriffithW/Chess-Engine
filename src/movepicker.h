@@ -5,16 +5,17 @@
 
 class MovePicker {
     public:
+        enum Stage { TT, GEN_NOISY, GOOD_NOISY, KILLER1, KILLER2, GEN_QUIET, QUIET, BAD_NOISY, DONE };
         MovePicker(Board& board, Move ttMove, Move killer1, Move killer2, int ply, 
             const SearchInfo& info, const History& hist)
             : board(board), ttMove(ttMove), killer1(killer1), killer2(killer2), ply(ply), 
             info(info), hist(hist) {}
 
         Move next();
+        Stage getStage() {return stage;}
         void skipQuiets(){skip = true;}
         bool validKiller(Move m) const;
     private:
-        enum Stage { TT, GEN_NOISY, GOOD_NOISY, KILLER1, KILLER2, GEN_QUIET, QUIET, BAD_NOISY, DONE };
         void pickMove(MoveList& moves, int scores[], int start);
         Board& board;
         Move ttMove, killer1, killer2;

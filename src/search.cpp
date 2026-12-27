@@ -454,7 +454,7 @@ constexpr int INF  = 1'000'000;
             }else{
                 
                 int R = 0;
-                if(depth >= 3 && legal > 3 && quiet && !inCheck && !givesCheck){
+                if(depth >= 3 && legal > 3 && (quiet || picker.getStage() == MovePicker::BAD_NOISY) && !inCheck && !givesCheck){
                     R = lmrReduction(depth, newDepth, legal, pvNode, improving, histScore);
                 }
 
