@@ -30,6 +30,7 @@ void ThreadPool::startSearch(const Board& root, SearchLimits& limits){
     waitForSearch();
     shared->limits = limits;
     shared->stop = false;
+    shared->table.newSearch();
     for (auto& s : searchers) s->setPosition(root);
     {
         std::lock_guard lock(mtx);

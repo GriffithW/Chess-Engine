@@ -3,61 +3,129 @@
 #include <algorithm>
 #include <cstring>
 
+namespace ttLayout{
+    constexpr int TO_SHIFT = 0, FROM_SHIFT = 6, FLAG_PROMO_SHIFT = 12;
+    constexpr int SCORE_SHIFT = 16, EVAL_SHIFT = 32, DEPTH_SHIFT = 48;
+    constexpr int BOUND_SHIFT = 56, AGE_SHIFT = 58;
+    constexpr int DEPTH_OFFSET = 8;
+    static_assert(ttLayout::AGE_SHIFT + 6 <= 64);
+};
+
 void TranspositionTable::resize(int mb){
     size_t bytes = static_cast<size_t>(mb) * 1024 * 1024;
-    size_t entries = std::bit_floor(bytes / sizeof(TTData{}));
-    table = std::vector<TTData>(entries);
+    size_t entries = std::bit_floor(bytes / sizeof(TTCluster));
+    table = std::vector<TTCluster>(entries);
 }
-    static uint64_t packData(const TTEntry& e){
-    uint64_t score = std::clamp(e.score + 16777216, 0, 33554431);
-    return  uint64_t(e.best.to)
-         | (uint64_t(e.best.from)      << 6)
-         | (uint64_t(e.best.flag)      << 12)
-         | (uint64_t(e.best.promotion) << 17)
-         | (score                      << 20)
-         | (uint64_t(e.bound)          << 45)
-         | (uint64_t(e.depth)          << 47);
+
+static uint16_t encodeMove(const Move& m) {
+    uint16_t code;
+    bool cap = m.flag & CAPTURE;
+    if (m.flag & PROMOTION)       code = 8 | (cap ? 4 : 0) | (m.promotion - KNIGHT);   
+    else if (m.flag & EN_PASSANT) code = 5;
+    else if (m.flag & CASTLE)     code = (m.to % 8 > m.from % 8) ? 2 : 3;              
+    else if (m.flag & DOUBLE_PUSH) code = 1;
+    else                          code = cap ? 4 : 0;
+    return uint16_t(m.from | (m.to << 6) | (code << 12));
+}
+
+static Move decodeMove(uint16_t raw) {
+    Move m{};
+    if (raw == 0) return m;                       
+    m.from = raw & 63;
+    m.to   = (raw >> 6) & 63;
+    int code = raw >> 12;
+
+    if (code & 8) {
+        m.flag = PROMOTION | ((code & 4) ? CAPTURE : 0);
+        m.promotion = KNIGHT + (code & 3);
+    } else switch (code) {
+        case 1: m.flag = DOUBLE_PUSH; break;
+        case 2: case 3: m.flag = CASTLE; break;
+        case 4: m.flag = CAPTURE; break;
+        case 5: m.flag = CAPTURE | EN_PASSANT; break;
+        default: m.flag = 0;                       
+    }
+    return m;
+}
+
+    static uint64_t packData(const TTEntry& e, uint8_t age){
+    return  uint64_t(encodeMove(e.best))
+         | (int64_t(uint16_t(int16_t(e.score)))            << ttLayout::SCORE_SHIFT)
+         | (int64_t(uint16_t(int16_t(std::max(e.eval, INT16_MIN))))             << ttLayout::EVAL_SHIFT)
+         | (uint64_t(uint8_t(e.depth + ttLayout::DEPTH_OFFSET)) << ttLayout::DEPTH_SHIFT)
+         | (uint64_t((e.bound) & 3)                             << ttLayout::BOUND_SHIFT)
+         | (uint64_t(age & 63)                                  << ttLayout::AGE_SHIFT);
 }
 
 static TTEntry unpackData(uint64_t key, uint64_t d){
-    Move m;
-    m.to        = d & 63;
-    m.from      = (d >> 6) & 63;
-    m.flag      = (d >> 12) & 31;
-    m.promotion = (d >> 17) & 7;
-    int score   = int((d >> 20) & 0x1FFFFFF) - 16777216;
-    Bound bound = static_cast<Bound>((d >> 45) & 3);
-    int depth   = (d >> 47) & 255;
-    return {key, m, score, depth, bound};
+    Move m = decodeMove(uint16_t(d));
+    
+    int score   = int16_t((d >> ttLayout::SCORE_SHIFT) & 0xFFFF);
+    int eval   = int16_t((d >> ttLayout::EVAL_SHIFT) & 0xFFFF);
+    eval = eval == INT16_MIN ? NO_EVAL : eval;
+    int depth   = int((d >> ttLayout::DEPTH_SHIFT) & 0xFF) - ttLayout::DEPTH_OFFSET;
+    Bound bound = Bound((d >> ttLayout::BOUND_SHIFT) & 3);
+    return {key, m, score, eval, depth, bound};
 }
+
+static int depthOf(uint64_t d){ return int((d >> ttLayout::DEPTH_SHIFT) & 0xFF) - 8; }
+static uint8_t ageOf(uint64_t d) { return (d >> ttLayout::AGE_SHIFT) & 63; }
+static Bound boundOf(uint64_t d) { return Bound((d >> ttLayout::BOUND_SHIFT) & 3); }
+
 
 
 void TranspositionTable::push(TTEntry entry, uint64_t hash) {
-    TTData& s = table[hash & (table.size() - 1)];
+    TTCluster& c = cluster(hash);
     
-    uint64_t oldData = s.data.load(std::memory_order_relaxed);
-    uint64_t oldKey = s.key.load(std::memory_order_relaxed) ^ oldData;
-    TTEntry old = unpackData(oldKey, oldData);
+    auto worth = [&](uint64_t d){
+        int relAge = (age - ageOf(d)) & 63;
+        return depthOf(d) - 8 * relAge;
+    };
+    TTData* target = nullptr;
+    for(auto& d : c.entries){
+        uint64_t oldData = d.data.load(std::memory_order_relaxed);
+        uint64_t oldKey = d.key.load(std::memory_order_relaxed) ^ oldData;
+        
+        if (oldKey == hash ){
+            TTEntry old = unpackData(oldKey, oldData);
+            if(!(entry.depth >= old.depth - 3 || entry.bound == EXACT))
+                return;
 
-    if (old.key != hash || entry.depth >= old.depth - 3 || entry.bound == EXACT){
-        uint64_t data = packData(entry);
-        s.key.store(hash ^ data, std::memory_order_relaxed);
-        s.data.store(data, std::memory_order_relaxed);
+            if(entry.best == Move{}) entry.best = old.best;
+            if(entry.eval == NO_EVAL) entry.eval = old.eval;
+            target = &d;
+            break;
+        }
     }
+
+    if(!target){
+        uint64_t d0 = c.entries[0].data.load(std::memory_order_relaxed);
+        uint64_t d1 = c.entries[1].data.load(std::memory_order_relaxed);
+        target = worth(d0) <= worth(d1) ? &c.entries[0] : &c.entries[1];
     }
+    uint64_t data = packData(entry, age);
+    target->key.store(hash ^ data, std::memory_order_relaxed);
+    target->data.store(data, std::memory_order_relaxed);
+}
 
 TTProbe TranspositionTable::probeTT(uint64_t hash, int ply) const{
-        const TTData& s = slot(hash);
+    const TTCluster& c = cluster(hash);    
+    for(const TTData& s : c.entries){ 
         uint64_t data = s.data.load(std::memory_order_relaxed);
-        uint64_t key = s.key.load(std::memory_order_relaxed) ^ data;
-        if(hash != key) return {};
-        const auto& e = unpackData(key, data);
-        return {true, e.best, scoreFromTT(e.score, ply), e.depth, e.bound};
+        uint64_t key = s.key.load(std::memory_order_relaxed);
+        if(hash == (key ^ data)){ 
+            const auto& e = unpackData(key ^ data, data);
+            return {true, e.best, scoreFromTT(e.score, ply), e.eval, e.depth, e.bound};
+        }
     }
+    return {};
+}
 
     void TranspositionTable::clear(){
-        for(TTData& d : table){
-            d.key.store(0, std::memory_order_relaxed);
-            d.data.store(0, std::memory_order_relaxed);
+        for(auto& d : table){
+            for(int i = 0 ; i < 2; ++i){
+            d.entries[i].key.store(0, std::memory_order_relaxed);
+            d.entries[i].data.store(0, std::memory_order_relaxed);
+            }
         }
     }

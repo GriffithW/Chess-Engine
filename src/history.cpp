@@ -6,7 +6,7 @@
     int History::correctEval(int rawEval){
         int c = (board.sideToMove() == WHITE) ? 0 : 1;
         int corr = corrHist[c][board.pawnKey() & (CORR_SIZE - 1)];
-        return rawEval + corr / CORR_GRAIN;
+        return std::clamp(rawEval + corr / CORR_GRAIN, -TB_WIN_SCORE + 1, TB_WIN_SCORE - 1);
     }
 
     void History::updateCorrection(int depth, int bestScore, int rawEval){

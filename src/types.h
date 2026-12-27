@@ -33,6 +33,7 @@ struct TTProbe {
     bool hit = false;
     Move move {};
     int score = 0;
+    int eval = 0;
     int depth = 0;
     Bound bound = EXACT;
 };
@@ -41,6 +42,7 @@ struct TTEntry {
             uint64_t key;
             Move best;
             int score;
+            int eval;
             int depth;
             Bound bound;
         };

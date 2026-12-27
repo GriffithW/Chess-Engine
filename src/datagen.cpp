@@ -69,6 +69,7 @@ void Datagen::genData(int n, const std::string& path, uint64_t seed){
         if(noMove) continue;
 
         int openEval = 0;
+        shared.table.newSearch();
         SearchResult res = searcher->search(board, openLim);
         openEval = res.score;
         if(std::abs(openEval) > 300) continue;
@@ -88,6 +89,7 @@ void Datagen::genData(int n, const std::string& path, uint64_t seed){
             }
 
             int evalOut = 0;
+            shared.table.newSearch();
             res = searcher->search(board, moveLim);
             Move m = res.best;
             evalOut = res.score;

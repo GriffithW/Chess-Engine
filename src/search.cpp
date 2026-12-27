@@ -18,8 +18,8 @@ constexpr int INF  = 1'000'000;
         return false;
     }
 
-    void Searcher::storeTT(uint64_t key, Move m, int score, int ply, int depth, Bound b){
-        table->push({key, m, scoreToTT(score, ply), depth, b}, key);
+    void Searcher::storeTT(uint64_t key, Move m, int score, int eval, int ply, int depth, Bound b){
+        table->push({key, m, scoreToTT(score, ply), eval, depth, b}, key);
     }
 
 
@@ -85,7 +85,7 @@ constexpr int INF  = 1'000'000;
             return attacks::rook(occ, rookTo) & kingBB;
         }
         
-        Bitboard occ = (board.occupied() ^ fromBB | intToBitPos(m.to));
+        Bitboard occ = ((board.occupied() ^ fromBB) | intToBitPos(m.to));
 
         if (m.flag & EN_PASSANT)
             occ ^= intToBitPos(m.to + (us == WHITE ? 8 : -8));
@@ -203,10 +203,11 @@ constexpr int INF  = 1'000'000;
         if(ply > 0 && ttCutoff(tt, 0, alpha, beta, cut))
             return cut;
        
-
+        int raw = NO_EVAL;
         int standpat;
         if(!inCheck){
-            standpat = hist.correctEval(board.nnueEval());
+            raw = (tt.hit && tt.eval != NO_EVAL) ? tt.eval : board.nnueEval();
+            standpat = hist.correctEval(raw);
             if(isValidTTEval(tt, standpat))
                 standpat = tt.score;
             if(standpat >= beta)
@@ -250,7 +251,7 @@ constexpr int INF  = 1'000'000;
                 return 0;
 
             if(score >= beta){
-                storeTT(board.hashKey(), m, beta, ply, 0, LOWER);
+                storeTT(board.hashKey(), m, beta, raw, ply, 0, LOWER);
                 return beta;
             }
             if(score > alpha){
@@ -263,7 +264,7 @@ constexpr int INF  = 1'000'000;
             return -MATE + ply;
 
         Bound bound = alpha > oldAlpha ? EXACT : UPPER;
-        storeTT(board.hashKey(), best, alpha, ply, 0, bound);
+        storeTT(board.hashKey(), best, alpha, raw, ply, 0, bound);
 
         return alpha;
     }
@@ -313,14 +314,17 @@ constexpr int INF  = 1'000'000;
                 else               { score = 0;                   b = EXACT; }
 
                 if (b == EXACT || (b == LOWER && score >= beta) || (b == UPPER && score <= alpha)) {
-                    storeTT(k, Move{}, score, ply, std::min(depth + 6, MAX_PLY - 1), b);
+                    storeTT(k, Move{}, score, NO_EVAL, ply, std::min(depth + 6, MAX_PLY - 1), b);
                     return b == LOWER ? beta : b == UPPER ? alpha : std::clamp(0, alpha, beta);
                 }
             }
         }
 
         
-        int rawEval = inCheck ? NO_EVAL : board.nnueEval();
+        int rawEval = NO_EVAL;
+        if(!inCheck)
+            rawEval = (tt.hit && tt.eval != NO_EVAL) ? tt.eval : board.nnueEval();
+
         int staticEval = inCheck ? NO_EVAL : hist.correctEval(rawEval);
         ss->staticEval = staticEval;
 
@@ -508,7 +512,7 @@ constexpr int INF  = 1'000'000;
                     hist.updateCorrection(depth, beta, rawEval);
 
                 if(!excluding)
-                    storeTT(board.hashKey(), m, beta, ply, depth, LOWER);
+                    storeTT(board.hashKey(), m, beta, (inCheck ? NO_EVAL : rawEval), ply, depth, LOWER);
 
                 return beta;
             }
@@ -547,7 +551,7 @@ constexpr int INF  = 1'000'000;
         Bound bound = alpha > oldAlpha ? EXACT : UPPER;
 
         if(!excluding)
-            storeTT(board.hashKey(), best, alpha, ply, depth, bound);
+            storeTT(board.hashKey(), best, alpha, (inCheck ? NO_EVAL : rawEval), ply, depth, bound);
 
         return alpha;
     }

@@ -98,7 +98,6 @@ class Searcher {
     void clearHist() { hist.clearHistory();}
 
     SearchResult start();
-
     void setPosition(const Board& root);
     SearchResult search(const Board& root, const SearchLimits& limits);
     Searcher(const Searcher&) = delete;
@@ -122,7 +121,7 @@ class Searcher {
         std::string scoreToUci(int score);
         bool moveGivesCheck(Move m);
         bool isQuiet(Move m) const;
-        void storeTT(uint64_t key, Move m, int score, int ply, int depth, Bound b);
+        void storeTT(uint64_t key, Move m, int score, int eval, int ply, int depth, Bound b);
         void storeKiller(StackEntry* ss, Move m);
         bool ttCutoff(const TTProbe& tt, int depth, int alpha, int beta, int& out);
         bool isCapture(Move m) const;

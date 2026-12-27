@@ -255,7 +255,7 @@ bool Board::loadBoardFromFEN(const std::string& fen){
 }
 int Board::nnueEval() {
     if(evaluate::insufficientMaterial(*this)) return 0;
-    return nnue::evaluate(accStack.data(), accTop,  *this, finny);
+    return std::clamp(nnue::evaluate(accStack.data(), accTop,  *this, finny), -TB_WIN_SCORE + 1, TB_WIN_SCORE - 1);
 }
 
 bool Board::isPsuedoLegal(Move m) const {
