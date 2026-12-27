@@ -35,6 +35,14 @@ constexpr int INF  = 1'000'000;
         ss->killers[0] = m;
     }
 
+    static bool isValidTTEval(const TTProbe& tt, int eval){
+        if(tt.hit && std::abs(tt.score) < TB_WIN_SCORE - MAX_PLY
+            && (tt.bound == EXACT 
+                || (tt.bound == LOWER && tt.score > eval)
+                || (tt.bound == UPPER && tt.score < eval)))
+                return true;
+        return false;
+    }
 
 
     std::string Searcher::pvString() const{
@@ -199,6 +207,8 @@ constexpr int INF  = 1'000'000;
         int standpat;
         if(!inCheck){
             standpat = hist.correctEval(board.nnueEval());
+            if(isValidTTEval(tt, standpat))
+                standpat = tt.score;
             if(standpat >= beta)
                 return beta;
             if(standpat > alpha)
@@ -314,10 +324,7 @@ constexpr int INF  = 1'000'000;
         ss->staticEval = staticEval;
 
         int eval = staticEval;
-        if(!inCheck && !excluding && tt.hit && std::abs(tt.score) < TB_WIN_SCORE - MAX_PLY
-            && (tt.bound == EXACT 
-                || (tt.bound == LOWER && tt.score > eval)
-                || (tt.bound == UPPER && tt.score < eval)))
+        if(!inCheck && !excluding && isValidTTEval(tt, eval))
             eval = tt.score;
 
 
