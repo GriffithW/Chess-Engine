@@ -313,9 +313,16 @@ constexpr int INF  = 1'000'000;
         int staticEval = inCheck ? NO_EVAL : hist.correctEval(rawEval);
         ss->staticEval = staticEval;
 
+        int eval = staticEval;
+        if(!inCheck && !excluding && tt.hit && std::abs(tt.score) < TB_WIN_SCORE - MAX_PLY
+            && (tt.bound == EXACT 
+                || (tt.bound == LOWER && tt.score > eval)
+                || (tt.bound == UPPER && tt.score < eval)))
+            eval = tt.score;
+
 
         //razoring
-        if(search::params.useRazoring && !inCheck && !excluding && ply > 0 && !pvNode && depth <= 3 && std::abs(alpha) < MATE - 1000 && staticEval + search::params.razorMargin * depth < alpha){
+        if(search::params.useRazoring && !inCheck && !excluding && ply > 0 && !pvNode && depth <= 3 && std::abs(alpha) < MATE - 1000 && eval + search::params.razorMargin * depth < alpha){
             int qs = quiescence(alpha, beta, ply);
             if(qs <= alpha)
                 return qs;
@@ -328,7 +335,8 @@ constexpr int INF  = 1'000'000;
 
         //reverse futility pruning
         
-        if(!excluding && !pvNode && ply > 0 && depth <= 8 && !inCheck && std::abs(beta) < MATE - 1000 && staticEval - search::params.rfpMargin * depth + search::params.rfpImproving * improving >= beta){
+        if(!excluding && !pvNode && ply > 0 && depth <= 8 && !inCheck && std::abs(beta) < MATE - 1000 
+            && eval - search::params.rfpMargin * depth + search::params.rfpImproving * improving >= beta){
             return beta;
         }
 
@@ -336,9 +344,9 @@ constexpr int INF  = 1'000'000;
         //null move pruning
         int us = board.sideToMove();
         if(!pvNode && !excluding && !(ss - 1)->nullMove && ply > 0 && depth >= 3 && beta < MATE - 1000 
-                && board.hasNonPawnMaterial(us) && !inCheck && staticEval >= beta){
+                && board.hasNonPawnMaterial(us) && !inCheck && eval >= beta){
             (ss + 1)->doubleExt = ss->doubleExt;
-            int R = search::params.nullMoveReduction + depth / search::params.nmpDepthDiv + std::min((staticEval - beta) / search::params.nmpEvalDiv, search::params.nmpEvalMax);
+            int R = search::params.nullMoveReduction + depth / search::params.nmpDepthDiv + std::min((eval - beta) / search::params.nmpEvalDiv, search::params.nmpEvalMax);
             ss->piece = -1;
             ss->nullMove = true;
             
@@ -394,7 +402,7 @@ constexpr int INF  = 1'000'000;
                 //late move pruning / futility pruning /history pruning
                 if(ply > 0 && !pvNode && !inCheck && !givesCheck && legal > 1 && alpha > -MATE + 1000){
                     bool lmp = depth <= 3 && quietMoves > (search::params.lmpBase * 100 + search::params.lmpMult * depth * depth) / (improving ? 100  : search::params.lmpImpDiv);
-                    bool fp = search::params.useFP && depth <= 8 && staticEval + search::params.fpBase + search::params.fpMult * depth <= alpha;
+                    bool fp = search::params.useFP && depth <= 8 && eval + search::params.fpBase + search::params.fpMult * depth <= alpha;
                     
                     if(lmp || fp ){
                         skipQuiets = true;
@@ -563,7 +571,7 @@ constexpr int INF  = 1'000'000;
         for(int i = 1; i <= shared.limits.depth; ++i){
             if(id == 0 && info.canStop && timemanager.shouldStop()) break;
             if(shared.limits.softNodes && shared.nodes[id].n >= shared.limits.softNodes) break;
-            
+
             int score = aspirationSearch(i);
             if(shared.stop.load(std::memory_order_relaxed)) {
                 if(id == 0 && i > 1){ 
