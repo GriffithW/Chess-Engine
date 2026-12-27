@@ -25,7 +25,7 @@ constexpr int scoreToTT(int s, int ply)   { return s >  MATE - 1000 ? s + ply : 
 constexpr int scoreFromTT(int s, int ply) { return s >  MATE - 1000 ? s - ply : s < -MATE + 1000 ? s + ply : s; }
 constexpr int pieceIndex(int color, int type){ return (color == WHITE ? 0 : 6) + type;}
 constexpr bool isCapture(Move m) { return m.flag & (CAPTURE | EN_PASSANT); }
-
+constexpr int pIdx(int color) {return color == WHITE ? 0 : 1;} 
 constexpr std::string squareName(int sq) {
         return { char('a' + sq % 8), char('0' + 8 - sq / 8) };   // a8 = 0 numbering
     }

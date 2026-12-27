@@ -14,9 +14,6 @@
 
 namespace nnue {
     Network net;
-    namespace {
-        int pIdx(int color) {return color == WHITE ? 0 : 1;} 
-    }
     int EXPANDED_KINGS[64]{};
     int featureIndex(int perspective, int color, int type, int sq, bool mirrored, int bucket){
         if(mirrored) sq ^= 7;
@@ -196,9 +193,39 @@ namespace nnue {
         }
         
     }
-    int evaluate(const Accumulator& acc, int sideToMove, int bucket){
-        const int16_t* us = acc.v[pIdx(sideToMove)];
-        const int16_t* them = acc.v[pIdx(sideToMove == WHITE ? BLACK : WHITE)];
+    void lazyUpdate(AccEntry* stack, int top, int color, const Board& b, FinnyTable& ft){
+        
+        int pi = pIdx(color);
+        if(stack[top].computed[pi]) return;
+
+        int i = top;
+        while(!stack[i].computed[pi] && !stack[i].needsRefresh[pi]){
+            i--;
+        }
+
+        if(!stack[i].computed[pi]){
+            refreshFromFinny(b, ft, stack[top].acc, color);
+            stack[top].computed[pi] = true;
+            return;
+        }
+        
+        for(int j = i; j < top; j++){
+            applyPerspective(color, stack[j].acc, stack[j + 1].acc, stack[j + 1].delta, b);
+            stack[j + 1].computed[pi] = true;
+        }
+    }
+
+    int evaluate(AccEntry* stack, int top, const Board& b, FinnyTable& ft){
+        int p = pIdx(b.sideToMove());
+        lazyUpdate(stack, top, WHITE, b, ft);
+        lazyUpdate(stack, top, BLACK, b, ft);
+        const Accumulator& acc = stack[top].acc;
+        int stm = b.sideToMove();
+
+        const int16_t* us = acc.v[p];
+        const int16_t* them = acc.v[pIdx(stm == WHITE ? BLACK : WHITE)];
+        int bucket = outputBucket(b);
+
         const int16_t* w = net.outWeights[bucket];
 
         int64_t sum = int64_t(screluDot(us, w)) + screluDot(them, w + H);
@@ -209,7 +236,7 @@ namespace nnue {
 #else
     void addRow(int16_t* acc, const int16_t* row){ for(int i = 0; i < H; i++) acc[i] += row[i]; }
     void subRow(int16_t* acc, const int16_t* row){ for(int i = 0; i < H; i++) acc[i] -= row[i]; }
-    int evaluate(const Accumulator& acc, int sideToMove, int bucket){
+    int evaluate(AccEntry& e, const Board& b, FinnyTable& ft){
         const int16_t* us = acc.v[pIdx(sideToMove)];
         const int16_t* them = acc.v[pIdx(sideToMove == WHITE ? BLACK : WHITE)];
 

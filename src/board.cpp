@@ -187,8 +187,10 @@ bool Board::isRepetition() const {
 void Board::refreshAccumulator(){
     accTop = 0;
     finny.reset();
-    nnue::refreshFromFinny(*this, finny, accStack[0], WHITE);
-    nnue::refreshFromFinny(*this, finny, accStack[0], BLACK);
+    nnue::refreshFromFinny(*this, finny, accStack[0].acc, WHITE);
+    nnue::refreshFromFinny(*this, finny, accStack[0].acc, BLACK);
+    accStack[0].computed[0] = true;
+    accStack[0].computed[1] = true;
 }
 bool Board::loadBoardFromFEN(const std::string& fen){
     accTop = 0;
@@ -250,9 +252,9 @@ bool Board::loadBoardFromFEN(const std::string& fen){
     refreshAccumulator();
     return true;
 }
-int Board::nnueEval() const{
+int Board::nnueEval() {
     if(evaluate::insufficientMaterial(*this)) return 0;
-    return nnue::evaluate(accStack[accTop], sideToMove(), nnue::outputBucket(*this));
+    return nnue::evaluate(accStack.data(), accTop,  *this, finny);
 }
 
 bool Board::isPsuedoLegal(Move m) const {
@@ -408,17 +410,11 @@ bool Board::epCapturable(int sq, int by) const {
 }
 
 void Board::makeMove(Move move){
-    #ifndef NDEBUG
-    debugMove = move;
-    debugWhere = "makeMove";
-    #endif
 
-    #if defined(NNUE_SIMD)
-        delta.clear();
-    #else
-    accStack[accTop + 1] = accStack[accTop];
     accTop++;
-    #endif
+    accStack[accTop].delta.clear();
+    accStack[accTop].computed[0] = accStack[accTop].computed[1] = false;
+    accStack[accTop].needsRefresh[0] = accStack[accTop].needsRefresh[1] = false;
     int us = stm;
     int them = us == WHITE ? BLACK : WHITE;
     int bucketBefore = nnue::bucketOf(*this, stm);
@@ -470,23 +466,10 @@ void Board::makeMove(Move move){
     hash ^= zobrist::SIDE_KEY;
     stm = them;
     
-    #if defined (NNUE_SIMD)
-        nnue::Accumulator& parent = accStack[accTop];
-        nnue::Accumulator& child  = accStack[accTop + 1];
-        if(piece == KING && (nnue::bucketOf(*this, us) != bucketBefore || nnue::mirrorOf(*this, us) != mirroredBefore)){
-            nnue::applyPerspective(them, parent, child, delta, *this);
-            nnue::refreshFromFinny(*this, finny, child, us);
-        }
-        else{
-            nnue::applyPerspective(WHITE, parent, child, delta, *this);
-            nnue::applyPerspective(BLACK, parent, child, delta, *this);
-        }
-        accTop++;
-    #else 
-        if(piece == KING && (nnue::bucketOf(*this, us) != bucketBefore || nnue::mirrorOf(*this, us) != mirroredBefore)){
-            nnue::refreshFromFinny(*this, finny, accStack[accTop], us);
-        }
-    #endif
+    if(piece == KING && (nnue::bucketOf(*this, us) != bucketBefore || nnue::mirrorOf(*this, us) != mirroredBefore)){
+        accStack[accTop].needsRefresh[pIdx(us)] = true;
+    }
+    
 }
 
 void Board::unmakeMove(Move move){
