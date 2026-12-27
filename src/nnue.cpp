@@ -313,13 +313,13 @@ namespace nnue {
     __asm__(".section __TEXT,__const\n"
             ".p2align 6\n"
             "_net_begin:\n"
-            ".incbin \"nets/net512_hm.bin\"\n"
+            ".incbin \"nets/net512_hm_440m.bin\"\n"
             "_net_end:\n"
             ".text\n");
 #else
     namespace {
     alignas(64) const unsigned char EMBEDDED[] = {
-        #embed "../nets/net512_hm.bin"
+        #embed "../nets/net512_hm_440m.bin"
     };
     }
 #endif
