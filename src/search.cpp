@@ -310,8 +310,8 @@ constexpr int INF  = 1'000'000;
             }
         }
 
-        if(!inCheck && ttMove == Move{} && depth >= 4 && ply > 0)
-            depth--;
+        // if(!inCheck && ttMove == Move{} && depth >= 4 && ply > 0)
+        //     depth--;
             
         
         int rawEval = inCheck ? NO_EVAL : board.nnueEval();
@@ -371,6 +371,7 @@ constexpr int INF  = 1'000'000;
         Move captureList[32];
         int capturesTried = 0;
         Move m;
+        if(!tt.hit && depth >= 4) depth--;
         while(!((m = picker.next()) == Move{})){
             int mover = board.sideToMove();
 
