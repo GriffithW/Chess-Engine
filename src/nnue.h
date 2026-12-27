@@ -74,7 +74,8 @@ namespace nnue{
     int evaluate(AccEntry* stack, int accTop, const Board& b, FinnyTable& ft);
 
     int outputBucket(const Board& board);
-    
+    void lazyUpdate(AccEntry* stack, int top, int color, const Board& b, FinnyTable& ft);
+    void applyPerspective(int p, const Accumulator& parent, Accumulator& child, const Delta& d, const Board& b);
 
 
 }
