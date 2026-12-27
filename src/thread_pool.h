@@ -14,13 +14,14 @@ class ThreadPool {
         void stopSearch(){shared->stop = true;}
         void waitForSearch();
         void clear();
-        SearchResult result() {waitForSearch(); return res;}
+        SearchResult result();
+        SearchResult pickBest();
         ~ThreadPool(){shutdown();}
 
     private:
         void workerLoop(int id);
         void shutdown();
-
+        std::vector<SearchResult> results;
         std::vector<std::unique_ptr<Searcher>> searchers;
         std::vector<pthread_t> threads;
         SharedState* shared;

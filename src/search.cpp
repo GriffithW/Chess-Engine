@@ -137,6 +137,7 @@ constexpr int INF  = 1'000'000;
         board = root;
         for(auto& e : info.stack) e = StackEntry{};
         info.canStop = false;
+        info.completedDepth = 0;
         shared.nodes[id].n.store(0, std::memory_order_relaxed);
     }
     int Searcher::lmrReduction(int depth, int newDepth, int legal, bool pvNode, bool improving, int histScore){
@@ -581,6 +582,7 @@ constexpr int INF  = 1'000'000;
             lastScore = score;
             best = info.bestMove;
             info.canStop = true;
+            info.completedDepth = i;
             
                 if (!shared.limits.silent){
                     if(id == 0){  
@@ -605,15 +607,14 @@ constexpr int INF  = 1'000'000;
         
         if(id == 0){
             res.nodes = shared.totalNodes();
-            res.nodes = shared.nodes[id].n.load(std::memory_order_relaxed);
             res.score = lastScore;
         }
         
         res.best = best;
+        res.score = lastScore;
+        res.depth = info.completedDepth;
         if(id == 0){
             shared.stop = true;
-            if (!shared.limits.silent)
-                std::cout << "bestmove " << moveToString(best) << std::endl;
         }
         
         return res;

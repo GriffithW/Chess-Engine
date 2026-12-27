@@ -103,6 +103,7 @@ class Searcher {
     SearchResult search(const Board& root, const SearchLimits& limits);
     Searcher(const Searcher&) = delete;
     Searcher& operator=(const Searcher&) = delete;
+    SearchInfo getInfo(){return info;}
     //int qsearchScore(const Board& root);;
     private:
         SearchInfo info{};
