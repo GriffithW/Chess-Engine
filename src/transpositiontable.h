@@ -10,7 +10,7 @@ class TranspositionTable{
 
         void push(TTEntry entry, uint64_t hash);
         bool empty() const {return table.empty();}
-        
+        void clear();
         
         TTProbe probeTT(uint64_t, int ply) const;
     private:

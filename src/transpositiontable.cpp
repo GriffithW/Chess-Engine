@@ -1,6 +1,7 @@
 #include "transpositiontable.h"
 #include <bit>
 #include <algorithm>
+#include <cstring>
 
 void TranspositionTable::resize(int mb){
     size_t bytes = static_cast<size_t>(mb) * 1024 * 1024;
@@ -52,4 +53,11 @@ TTProbe TranspositionTable::probeTT(uint64_t hash, int ply) const{
         if(hash != key) return {};
         const auto& e = unpackData(key, data);
         return {true, e.best, scoreFromTT(e.score, ply), e.depth, e.bound};
+    }
+
+    void TranspositionTable::clear(){
+        for(TTData& d : table){
+            d.key.store(0, std::memory_order_relaxed);
+            d.data.store(0, std::memory_order_relaxed);
+        }
     }

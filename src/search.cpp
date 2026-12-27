@@ -124,7 +124,7 @@ constexpr int INF  = 1'000'000;
     // }
     bool Searcher::shouldAbort(){
         uint64_t n = shared.nodes[id].n.load(std::memory_order_relaxed);
-        if(shared.limits.maxNodes && n >= shared.limits.maxNodes) shared.stop = true;
+        if(shared.limits.hardNodes && n >= shared.limits.hardNodes) shared.stop = true;
         if(id == 0 && (n & 2047) == 0 && info.canStop && timemanager.hardLimitReached())
             shared.stop = true;
         return shared.stop.load(std::memory_order_relaxed);
@@ -562,6 +562,7 @@ constexpr int INF  = 1'000'000;
         timemanager.setLimits(shared.limits);
         for(int i = 1; i <= shared.limits.depth; ++i){
             if(id == 0 && info.canStop && timemanager.shouldStop()) break;
+            if(shared.limits.softNodes && shared.nodes[id].n >= shared.limits.softNodes) break;
             
             int score = aspirationSearch(i);
             if(shared.stop.load(std::memory_order_relaxed)) {
@@ -596,7 +597,7 @@ constexpr int INF  = 1'000'000;
                 static constexpr double STABILITY[5] = {2.2, 1.6, 1.3, 1.1, 0.9};
                 timemanager.updateSoftLimit(std::min<double>(shared.limits.softMs / 2.0 * nodeScale * STABILITY[stability], shared.limits.hardMs));
             }
-
+            
         }
         
         if(id == 0){
