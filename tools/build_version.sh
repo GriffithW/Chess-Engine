@@ -32,7 +32,7 @@ git worktree add --detach "$dir" "$sha" > /dev/null
 trap 'git -C "$root" worktree remove --force "$dir"' EXIT
 
 echo "building $ref ($sha) -> versions/$name.exe"
-(cd "$dir" && g++ -std=c++20 -O3 -DNDEBUG -march=native -flto=auto -w src/*.cpp -o "$out")
+(cd "$dir" && cmake -S . -B b -G Ninja -DCMAKE_BUILD_TYPE=Release > /dev/null && cmake --build b > /dev/null && cp b/engine.exe "$out")
 
 echo "bench:"
 "$out" bench | grep -E 'Nodes|NPS'
