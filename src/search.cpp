@@ -342,6 +342,9 @@ constexpr int INF  = 1'000'000;
         if(tt.eval == NO_EVAL && !inCheck && !excluding){
                 storeTT(board.hashKey(), Move{}, NO_SCORE, rawEval, ply, NO_DEPTH, NONE);
             }
+            
+        if((pvNode || cutNode) && ttMove == Move{} && depth >= 4) depth--;
+
         //razoring
         if(search::params.useRazoring && !inCheck && !excluding && ply > 0 && !pvNode && depth <= 3 && std::abs(alpha) < MATE - 1000 && eval + search::params.razorMargin * depth < alpha){
             int qs = quiescence(alpha, beta, ply);
@@ -395,7 +398,7 @@ constexpr int INF  = 1'000'000;
         
         Move captureList[32];
         int capturesTried = 0;
-        if(!tt.hit && depth >= 4) depth--;
+        
         Move m;
         while(!((m = picker.next()) == Move{})){
             int mover = board.sideToMove();
