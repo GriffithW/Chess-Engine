@@ -134,7 +134,7 @@ constexpr int INF  = 1'000'000;
         lastScore = 0;
         std::memset(info.rootNodes, 0, sizeof(info.rootNodes));
         std::memset(info.pvLength, 0, sizeof(info.pvLength));
-        board = root;
+        board.copyFrom(root);
         for(auto& e : info.stack) e = StackEntry{};
         info.canStop = false;
         shared.nodes[id].n.store(0, std::memory_order_relaxed);
@@ -221,6 +221,7 @@ constexpr int INF  = 1'000'000;
                 continue;
             int mover = board.sideToMove();
             board.makeMove(m);
+            table->prefetch(board.hashKey());
             if(board.isCheck(mover)){
                 board.unmakeMove(m);
                 continue;
@@ -343,6 +344,7 @@ constexpr int INF  = 1'000'000;
             ss->nullMove = true;
             
             NullUndo undo = board.makeNullMove();
+            table->prefetch(board.hashKey());
             int score = -negamax(depth - R, -beta, -beta + 1, ply + 1);
             board.unmakeNullMove(undo);
             ss->nullMove = false;

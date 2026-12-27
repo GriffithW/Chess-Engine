@@ -11,6 +11,7 @@
 #include <random>
 #include "evaluate.h"
 #include "movegen.h"
+#include <cstring>
 
 constexpr std::string_view PIECES = "pnbrqk";
 
@@ -408,7 +409,29 @@ bool Board::epCapturable(int sq, int by) const {
     Bitboard beside = ((p << 1) & ~FILE_A) | ((p >> 1) & ~FILE_H);
     return beside & getPieceType(PAWN, by);
 }
-
+void Board::copyFrom(const Board& b){
+    finny = b.finny;
+    pawnHash = b.pawnHash;
+    accStack[0] = b.accStack[b.accTop];
+    accTop = 0;
+    updateNNUE = b.updateNNUE;
+    hash = b.hash;
+    std::memcpy(pieceOn, b.pieceOn, sizeof(pieceOn));
+    std::memcpy(bitboards, b.bitboards, sizeof(bitboards));
+    castling = b.castling;
+    epSquare = b.epSquare;
+    halfmoveClock = b.halfmoveClock;
+    fullmoveNumber = b.fullmoveNumber;
+    stm = b.stm;
+    hashHistory = b.hashHistory;
+    history = b.history;
+    for(int c : {WHITE, BLACK}){
+        int pi = pIdx(c);
+        if(!accStack[0].computed[pi]) nnue::refreshFromFinny(*this, finny, accStack[0].acc, c);
+        accStack[0].computed[pi] = true;
+        accStack[0].needsRefresh[pi] = false;
+    }
+}
 void Board::makeMove(Move move){
 
     accTop++;
