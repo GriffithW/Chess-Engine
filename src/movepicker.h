@@ -4,13 +4,13 @@
 #include "search.h"
 
 class MovePicker {
-    enum Stage { TT, GEN_NOISY, GOOD_NOISY, KILLER1, KILLER2, GEN_QUIET, QUIET, BAD_NOISY, DONE };
     public:
         MovePicker(Board& board, Move ttMove, Move killer1, Move killer2, int ply, 
             const SearchInfo& info, const History& hist, bool qsearch = false)
             : board(board), ttMove(ttMove), killer1(killer1), killer2(killer2), ply(ply), 
             info(info), hist(hist), qs(qsearch){}
 
+        enum Stage { TT, GEN_NOISY, GOOD_NOISY, KILLER1, KILLER2, GEN_QUIET, QUIET, BAD_NOISY, DONE };
         Move next();
         void skipQuiets(){skip = true;}
         bool validKiller(Move m) const;

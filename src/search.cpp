@@ -54,14 +54,6 @@ constexpr int INF  = 1'000'000;
         return s;
     }
 
-    void Searcher::pickMoveQ(MoveList& moves, int scores[], int start){
-        int best = start;
-        for(int i = start; i < moves.count; ++i){
-            if(scores[i] > scores[best]) best = i;
-        }
-        std::swap(moves[start], moves[best]);
-        std::swap(scores[start], scores[best]);
-    }
 
     bool Searcher::isQuiet(Move m) const{
         return !(m.flag & CAPTURE) && !(m.flag & PROMOTION);
@@ -447,7 +439,7 @@ constexpr int INF  = 1'000'000;
             }else{
                 
                 int R = 0;
-                if(depth >= 3 && legal > 3 && quiet && !inCheck && !givesCheck){
+                if(depth >= 3 && legal > 3 && (quiet || picker.getStage() == MovePicker::BAD_NOISY)&& !inCheck && !givesCheck){
                     R = lmrReduction(depth, newDepth, legal, pvNode, improving, histScore);
                 }
 
