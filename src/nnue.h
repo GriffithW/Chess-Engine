@@ -14,16 +14,9 @@ namespace nnue{
     constexpr int QB = 64;
     constexpr int SCALE = 400;
     constexpr int BUCKETS = 8;
-    constexpr int NUM_BUCKETS = 4;
+    constexpr int NUM_BUCKETS = 1;
     constexpr bool MIRROR = true;
-    constexpr int KING_BUCKET_LAYOUT[32] = { 0, 0, 1, 1,
-                                             2, 2, 2, 2, 
-                                             3, 3, 3, 3, 
-                                             3, 3, 3, 3,
-                                             3, 3, 3, 3, 
-                                             3, 3, 3, 3,
-                                             3, 3, 3, 3, 
-                                             3, 3, 3, 3 };
+    constexpr int KING_BUCKET_LAYOUT[32] = { 0 };
     struct Network {
         alignas(64) int16_t ftWeights[INPUTS * NUM_BUCKETS][H];
         alignas(64) int16_t ftBias[H];
