@@ -4,8 +4,9 @@
 class TranspositionTable{
     public:
 
-        
-
+        void prefetch(uint64_t hash) const {
+            __builtin_prefetch(&table[hash & (table.size() - 1)]);
+        }
         void resize(int mb);
 
         void push(TTEntry entry, uint64_t hash);
