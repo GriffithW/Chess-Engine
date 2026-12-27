@@ -186,6 +186,7 @@ constexpr int INF  = 1'000'000;
         }
         else if(singularBeta >= beta) r.cutoff = true;   
         else if(search::params.useExtensions && ttScore >= beta) r.extension = -1;
+        else if(cutNode) r.extension = -2;
         return r;
     }
     int Searcher::quiescence(int alpha, int beta, int ply){
@@ -342,7 +343,7 @@ constexpr int INF  = 1'000'000;
         if(tt.eval == NO_EVAL && !inCheck && !excluding){
                 storeTT(board.hashKey(), Move{}, NO_SCORE, rawEval, ply, NO_DEPTH, NONE);
             }
-            
+
         if((pvNode || cutNode) && ttMove == Move{} && depth >= 4) depth--;
 
         //razoring
