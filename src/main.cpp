@@ -155,7 +155,7 @@ int main(int argc, char* argv[]){
     search::initLMR();
     
     evaluate::initPassedMasks();
-    
+    nnue::initKingBucketTable();
     attacks::init();
     zobrist::zobristHashInit();
     

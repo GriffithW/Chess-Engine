@@ -14,8 +14,18 @@ namespace nnue{
     constexpr int QB = 64;
     constexpr int SCALE = 400;
     constexpr int BUCKETS = 8;
+    constexpr int NUM_BUCKETS = 4;
+    constexpr bool MIRROR = true;
+    constexpr int KING_BUCKET_LAYOUT[32] = { 0, 0, 1, 1,
+                                             2, 2, 2, 2, 
+                                             3, 3, 3, 3, 
+                                             3, 3, 3, 3,
+                                             3, 3, 3, 3, 
+                                             3, 3, 3, 3,
+                                             3, 3, 3, 3, 
+                                             3, 3, 3, 3 };
     struct Network {
-        alignas(64) int16_t ftWeights[INPUTS][H];
+        alignas(64) int16_t ftWeights[INPUTS * NUM_BUCKETS][H];
         alignas(64) int16_t ftBias[H];
         alignas(64) int16_t outWeights[BUCKETS][2 * H];
         alignas(64) int16_t outBias[BUCKETS];
@@ -36,18 +46,16 @@ namespace nnue{
 
     };
     extern Network net;
-    constexpr int NUM_BUCKETS = 2;
-    constexpr bool MIRROR = true;
     struct FinnyEntry {
         alignas(64) int16_t acc[H];
         Bitboard pieces[2][6];
     };
 
     struct FinnyTable {
-        FinnyEntry e[2][NUM_BUCKETS];
+        FinnyEntry e[2][NUM_BUCKETS][2];
         void reset();
     };
-
+    
     int bucketOf(const Board& b, int p);
     bool mirrorOf(const Board& b, int p);
     void initKingBucketTable();
@@ -56,11 +64,9 @@ namespace nnue{
     bool load(const std::string& path);
     void initRandom(uint32_t seed);
 
-    int featureIndex(int perspective, int color, int type, int sq);
-
     #if defined(NNUE_SIMD)
     void addSub(const int16_t* parent, int16_t* child, const int16_t* addRow, const int16_t* subRow);
-    void applyPerspective(int p, const Accumulator& parent, Accumulator& child, const Delta& d, bool mirrored);
+    void applyPerspective(int p, const Accumulator& parent, Accumulator& child, const Delta& d, const Board& b);
     
     int64_t screluDot(const int16_t* acc, const int16_t* weights);
     #endif

@@ -192,7 +192,6 @@ void Board::refreshAccumulator(){
 }
 bool Board::loadBoardFromFEN(const std::string& fen){
     accTop = 0;
-    refreshAccumulator();
     hashHistory.clear();
     history.clear();
     std::istringstream ss(fen);
@@ -422,7 +421,8 @@ void Board::makeMove(Move move){
     #endif
     int us = stm;
     int them = us == WHITE ? BLACK : WHITE;
-    bool mirrorBefore = nnue::mirrorOf(*this, stm);
+    int bucketBefore = nnue::bucketOf(*this, stm);
+    bool mirroredBefore = nnue::mirrorOf(*this, stm);
     hashHistory.push_back(hash);
     int piece = pieceAt(move.from);
     UndoInfo info = {-1, castling, epSquare, halfmoveClock, hash, pawnHash};
@@ -473,18 +473,18 @@ void Board::makeMove(Move move){
     #if defined (NNUE_SIMD)
         nnue::Accumulator& parent = accStack[accTop];
         nnue::Accumulator& child  = accStack[accTop + 1];
-        if(piece == KING && nnue::mirrorOf(*this, us) != mirrorBefore){
-            nnue::applyPerspective(them, parent, child, delta, nnue::mirrorOf(*this, them));
+        if(piece == KING && (nnue::bucketOf(*this, us) != bucketBefore || nnue::mirrorOf(*this, us) != mirroredBefore)){
+            nnue::applyPerspective(them, parent, child, delta, *this);
             nnue::refreshFromFinny(*this, finny, child, us);
         }
         else{
-            nnue::applyPerspective(WHITE, parent, child, delta, nnue::mirrorOf(*this, WHITE));
-            nnue::applyPerspective(BLACK, parent, child, delta, nnue::mirrorOf(*this, BLACK));
+            nnue::applyPerspective(WHITE, parent, child, delta, *this);
+            nnue::applyPerspective(BLACK, parent, child, delta, *this);
         }
         accTop++;
     #else 
-        if(piece == KING && nnue::mirrorOf(*this, us) != mirrorBefore){
-            nnue::refreshFromFinny(*this, finny, child, us);
+        if(piece == KING && (nnue::bucketOf(*this, us) != bucketBefore || nnue::mirrorOf(*this, us) != mirroredBefore)){
+            nnue::refreshFromFinny(*this, finny, accStack[accTop], us);
         }
     #endif
 }

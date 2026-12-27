@@ -17,20 +17,34 @@ namespace nnue {
     namespace {
         int pIdx(int color) {return color == WHITE ? 0 : 1;} 
     }
-
-    int featureIndex(int perspective, int color, int type, int sq, bool mirrored){
+    int EXPANDED_KINGS[64]{};
+    int featureIndex(int perspective, int color, int type, int sq, bool mirrored, int bucket){
+        if(mirrored) sq ^= 7;
         if(perspective == WHITE){
             sq ^= 56;
         }
-        if(mirrored) sq ^= 7;
         int rel = (color == perspective) ? 0 : 1;
-        return rel * 384 + type * 64 + sq;
+        return INPUTS * bucket + rel * 384 + type * 64 + sq;
 
     }
 
-    bool mirrorOf(const Board& b, int p) { return MIRROR && b.isMirrored(p); }
-    int bucketOf(const Board& b, int p) {return mirrorOf(b, p) ? 1 : 0; }
+    bool mirrorOf(const Board& b, int p) { return b.isMirrored(p); }
+    int bucketOf(const Board& b, int p) {
+        Bitboard k = b.getPieceType(KING, p);
+        if(!k) return 0;
+        int ksq = getLSB(k);
+        int rel = (p == WHITE) ? ksq ^ 56 : ksq;
+        return EXPANDED_KINGS[rel]; 
+    }
+
     
+    int MIRROR_INDEXES[8] = {0, 1, 2, 3, 3, 2, 1, 0};
+    void initKingBucketTable(){
+        for(int i = 0; i < 64; i++){
+            EXPANDED_KINGS[i] = KING_BUCKET_LAYOUT[(i / 8) * 4 + MIRROR_INDEXES[i % 8]];
+        }
+    }
+
 #if defined(__AVX2__)
     void addRow(int16_t* acc, const int16_t* row){
         for(int i = 0; i < H; i += 16){
@@ -99,11 +113,10 @@ namespace nnue {
         void addRow(int16_t* acc, const int16_t* row){
             for(int i = 0; i < H; i += 8) 
                 vst1q_s16(acc + i, vaddq_s16(vld1q_s16(acc + i), vld1q_s16(row + i)));
-            }
+        }
         void subRow(int16_t* acc, const int16_t* subRow){
             for(int i = 0; i < H; i += 8) 
                 vst1q_s16(acc + i, vsubq_s16(vld1q_s16(acc + i), vld1q_s16(row + i)));
-            }
         }
         void addSub(const int16_t* parent, int16_t* child, const int16_t* addRow, const int16_t* subRow){
             for(int i = 0; i < H; i += 8){
@@ -153,14 +166,16 @@ namespace nnue {
     
     
 
-    void applyPerspective(int p, const Accumulator& parent, Accumulator& child, const Delta& d, bool mirrored){
+    void applyPerspective(int p, const Accumulator& parent, Accumulator& child, const Delta& d, const Board& b){
         
+        bool mirrored = mirrorOf(b, p);
+        int bucket = bucketOf(b, p);
         int pi = pIdx(p);
         const int16_t* in = parent.v[pi];
         int16_t* out = child.v[pi];
 
         auto row = [&](int c, int t, int s){
-            return net.ftWeights[featureIndex(p, c, t, s, mirrored)];
+            return net.ftWeights[featureIndex(p, c, t, s, mirrored, bucket)];
         };
 
         if(d.addCount == 1 && d.subCount == 1){
@@ -212,9 +227,9 @@ namespace nnue {
 
 #endif
     void refreshFromFinny(const Board& b, FinnyTable& ft, Accumulator& out, int p){
+        bool mirrored = mirrorOf(b, p);
         int bucket = bucketOf(b, p);
-        bool mirror = mirrorOf(b, p);
-        FinnyEntry& e = ft.e[pIdx(p)][bucket];
+        FinnyEntry& e = ft.e[pIdx(p)][bucket][mirrored];
 
         for(int c : {WHITE, BLACK}){
             for(int t = PAWN; t <= KING; t++){
@@ -224,12 +239,12 @@ namespace nnue {
                 while(added) {
                     int sq = getLSB(added);
                     clearBit(added, sq); 
-                    addRow(e.acc, net.ftWeights[featureIndex(p, c, t, sq, mirror)]);
+                    addRow(e.acc, net.ftWeights[featureIndex(p, c, t, sq, mirrored, bucket)]);
                 }
                 while(removed) {
                     int sq = getLSB(removed);
                     clearBit(removed, sq); 
-                    subRow(e.acc, net.ftWeights[featureIndex(p, c, t, sq, mirror)]);
+                    subRow(e.acc, net.ftWeights[featureIndex(p, c, t, sq, mirrored, bucket)]);
                 }
                 e.pieces[pIdx(c)][t] = now;
             }
@@ -239,14 +254,17 @@ namespace nnue {
     
     void FinnyTable::reset(){
     for(auto& persp : e)
-        for(auto& entry : persp){
-            std::memcpy(entry.acc, net.ftBias, sizeof(entry.acc));
-            std::memset(entry.pieces, 0, sizeof(entry.pieces));
-        }
+        for(auto& bucket : persp)
+            for(auto& entry : bucket){
+                std::memcpy(entry.acc, net.ftBias, sizeof(entry.acc));
+                std::memset(entry.pieces, 0, sizeof(entry.pieces));
+            }
     }
     void add(Accumulator& acc, int color, int type, int sq, const Board& b){
         for(int p : {WHITE, BLACK}) {
-            const int16_t* row = net.ftWeights[featureIndex(p, color,  type, sq, mirrorOf(b, p))];
+            bool mirrored = mirrorOf(b, p);
+            int bucket = bucketOf(b, p);
+            const int16_t* row = net.ftWeights[featureIndex(p, color,  type, sq, mirrored, bucket)];
             int16_t* a = acc.v[pIdx(p)];
             for(int i = 0; i < H; i++) a[i] += row[i];
         }
@@ -256,7 +274,9 @@ namespace nnue {
 
     void sub(Accumulator& acc, int color, int type, int sq, const Board& b){
         for(int p : {WHITE, BLACK}) {
-            const int16_t* row = net.ftWeights[featureIndex(p, color,  type, sq, mirrorOf(b, p))];
+            bool mirrored = mirrorOf(b, p);
+            int bucket = bucketOf(b, p);
+            const int16_t* row = net.ftWeights[featureIndex(p, color,  type, sq, mirrored, bucket)];
             int16_t* a = acc.v[pIdx(p)];
             for(int i = 0; i < H; i++) a[i] -= row[i];
         }
