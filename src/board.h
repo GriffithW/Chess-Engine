@@ -93,7 +93,6 @@ private:
     uint64_t pawnHash = 0;
     std::vector<nnue::AccEntry> accStack;
     int accTop = 0;
-    nnue::Delta delta;
     bool updateNNUE = true;
 
     uint64_t hash = 0;
