@@ -20,7 +20,9 @@ class ThreadPool {
     private:
         void workerLoop(int id);
         void shutdown();
+        SearchResult pickBest();
 
+        std::vector<SearchResult> results;
         std::vector<std::unique_ptr<Searcher>> searchers;
         std::vector<pthread_t> threads;
         SharedState* shared;

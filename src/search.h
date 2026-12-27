@@ -130,10 +130,10 @@ class Searcher {
 
         int aspirationSearch(int depth);
 
-        int negamax(int depth, int alpha, int beta, int ply);
+        int negamax(int depth, int alpha, int beta, int ply, bool cutNode);
 
         struct SingularResult {int extension = 0; bool cutoff = false; };
-        SingularResult singularExtension(const TTProbe& tt, int depth, int beta, int ply, bool pvNode, StackEntry* ss);
-        int lmrReduction(int depth, int newDepth, int legal, bool pvNode, bool improving, int histScore);
+        SingularResult singularExtension(const TTProbe& tt, int depth, int beta, int ply, bool pvNode, StackEntry* ss, bool cutNdoe);
+        int lmrReduction(int depth, int newDepth, int legal, bool pvNode, bool improving, int histScore, bool cutNode);
 };
 

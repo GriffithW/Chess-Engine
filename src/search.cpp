@@ -145,18 +145,20 @@ constexpr int INF  = 1'000'000;
         board.copyFrom(root);
         for(auto& e : info.stack) e = StackEntry{};
         info.canStop = false;
+        info.completedDepth = 0;
         shared.nodes[id].n.store(0, std::memory_order_relaxed);
     }
-    int Searcher::lmrReduction(int depth, int newDepth, int legal, bool pvNode, bool improving, int histScore){
+    int Searcher::lmrReduction(int depth, int newDepth, int legal, bool pvNode, bool improving, int histScore, bool cutNode){
         int R = LMR_TABLE[std::min(depth, 63)][std::min(legal, 255)];
         R -= histScore * 1024 / search::params.lmrHistDiv;
+        if(cutNode) R += 2048;
         R -= pvNode * search::params.lmrPv;
         if(!improving)
             R += search::params.lmrImproving;
         R = std::clamp(R / 1024, 0, newDepth - 1);
         return R;
     }
-    Searcher::SingularResult Searcher::singularExtension(const TTProbe& tt, int depth, int beta, int ply, bool pvNode, StackEntry* ss){
+    Searcher::SingularResult Searcher::singularExtension(const TTProbe& tt, int depth, int beta, int ply, bool pvNode, StackEntry* ss, bool cutNode){
         
         SingularResult r;
         int ttScore = tt.score;
@@ -166,7 +168,7 @@ constexpr int INF  = 1'000'000;
         int singularDepth = (depth - 1) / 2;
         
         ss->excluded = tt.move;
-        int s = negamax(singularDepth, singularBeta - 1, singularBeta, ply);
+        int s = negamax(singularDepth, singularBeta - 1, singularBeta, ply, cutNode);
         ss->excluded = Move{};
 
         if(shared.stop.load(std::memory_order_relaxed)) return r;
@@ -176,7 +178,7 @@ constexpr int INF  = 1'000'000;
             if(search::params.useExtensions && !pvNode && ss->doubleExt < search::params.doubleExtLimit){
                 int db = singularBeta - search::params.doubleMargin;
                 ss->excluded = tt.move;
-                int s2 = negamax(singularDepth, db - 1, db, ply);
+                int s2 = negamax(singularDepth, db - 1, db, ply, cutNode);
                 ss->excluded = Move{};
                 if(shared.stop.load(std::memory_order_relaxed)) return r;
                 if(s2 < db) r.extension = 2;
@@ -274,7 +276,7 @@ constexpr int INF  = 1'000'000;
         return alpha;
     }
 
-    int Searcher::negamax(int depth, int alpha, int beta, int ply){
+    int Searcher::negamax(int depth, int alpha, int beta, int ply, bool cutNode){
         info.pvLength[ply] = ply;
 
         if (shouldAbort()) return 0;
@@ -371,7 +373,7 @@ constexpr int INF  = 1'000'000;
             
             NullUndo undo = board.makeNullMove();
             table->prefetch(board.hashKey());
-            int score = -negamax(depth - R, -beta, -beta + 1, ply + 1);
+            int score = -negamax(depth - R, -beta, -beta + 1, ply + 1, !cutNode);
             board.unmakeNullMove(undo);
             ss->nullMove = false;
 
@@ -437,7 +439,7 @@ constexpr int INF  = 1'000'000;
             int extension = 0;
             if(m == ttMove && !excluding && ply > 0 && depth >= 8 && tt.hit
                && tt.depth >= depth - 3 && (tt.bound == LOWER || tt.bound == EXACT)){
-                SingularResult se = singularExtension(tt, depth, beta, ply, pvNode, ss);
+                SingularResult se = singularExtension(tt, depth, beta, ply, pvNode, ss, cutNode);
                 if(shared.stop.load(std::memory_order_relaxed)) return 0;
                 if(se.cutoff) return beta;
                 extension = se.extension;
@@ -463,21 +465,21 @@ constexpr int INF  = 1'000'000;
             int newDepth = depth - 1 + extension;
 
             if(legal == 1){
-                score = -negamax(newDepth, -beta, -alpha, ply + 1);
+                score = -negamax(newDepth, -beta, -alpha, ply + 1, pvNode ? false : !cutNode);
             }else{
                 
                 int R = 0;
                 if(depth >= 3 && legal > 3 && quiet && !inCheck && !givesCheck){
-                    R = lmrReduction(depth, newDepth, legal, pvNode, improving, histScore);
+                    R = lmrReduction(depth, newDepth, legal, pvNode, improving, histScore, cutNode);
                 }
 
-                score = -negamax(newDepth - R, -alpha - 1, -alpha, ply + 1);
+                score = -negamax(newDepth - R, -alpha - 1, -alpha, ply + 1, true);
 
                 if( score > alpha && R > 0)
-                    score = -negamax(newDepth, -alpha - 1, -alpha, ply + 1);
+                    score = -negamax(newDepth, -alpha - 1, -alpha, ply + 1, !cutNode);
 
                 if(score > alpha && score < beta)
-                    score = -negamax(newDepth, -beta, -alpha, ply + 1);
+                    score = -negamax(newDepth, -beta, -alpha, ply + 1, false);
             }
             
             board.unmakeMove(m);
@@ -571,7 +573,7 @@ constexpr int INF  = 1'000'000;
             int score;
             while(true){
                 info.stack[2].doubleExt = 0;
-                score = negamax(depth, alpha, beta, 0);
+                score = negamax(depth, alpha, beta, 0, false);
                 if(shared.stop.load(std::memory_order_relaxed)) break;
                 delta = delta * search::params.aspGrowth / 100;
                 if(score <= alpha && alpha > -INF) alpha = delta > 1000 ? -INF : score - delta;
@@ -606,7 +608,8 @@ constexpr int INF  = 1'000'000;
             lastScore = score;
             best = info.bestMove;
             info.canStop = true;
-            
+            info.completedDepth = i;
+
                 if (!shared.limits.silent){
                     if(id == 0){  
                         printInfo(i, lastScore);
@@ -630,15 +633,13 @@ constexpr int INF  = 1'000'000;
         
         if(id == 0){
             res.nodes = shared.totalNodes();
-            res.nodes = shared.nodes[id].n.load(std::memory_order_relaxed);
-            res.score = lastScore;
         }
-        
+
         res.best = best;
+        res.score = lastScore;
+        res.depth = info.completedDepth;
         if(id == 0){
             shared.stop = true;
-            if (!shared.limits.silent)
-                std::cout << "bestmove " << moveToString(best) << std::endl;
         }
         
         return res;
