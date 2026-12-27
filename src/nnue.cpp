@@ -345,9 +345,13 @@ namespace nnue {
             ".text\n");
 #else
     namespace {
+    #if defined(__INTELLISENSE__)
+    alignas(64) const unsigned char EMBEDDED[1] = {};
+    #else
     alignas(64) const unsigned char EMBEDDED[] = {
         #embed "../nets/net512_hm_440m.bin"
     };
+    #endif
     }
 #endif
 
@@ -361,7 +365,9 @@ void loadEmbedded() {
     }
     const unsigned char* p = NET_BEGIN;
 #else
+#if !defined(__INTELLISENSE__)
     static_assert(sizeof(EMBEDDED) == (used + 63) / 64 * 64, "network file does not match H");
+#endif
     const unsigned char* p = EMBEDDED;
 #endif
     auto read = [&](void* dst, size_t n){ std::memcpy(dst, p, n); p += n; };
