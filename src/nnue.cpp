@@ -164,7 +164,61 @@ namespace nnue {
     
     
 
-    void applyPerspective(int p, const Accumulator& parent, Accumulator& child, const Delta& d, const Board& b){
+
+    int evaluate(AccEntry* stack, int top, const Board& b, FinnyTable& ft){
+        int p = pIdx(b.sideToMove());
+        lazyUpdate(stack, top, WHITE, b, ft);
+        lazyUpdate(stack, top, BLACK, b, ft);
+        const Accumulator& acc = stack[top].acc;
+        int stm = b.sideToMove();
+
+        const int16_t* us = acc.v[p];
+        const int16_t* them = acc.v[pIdx(stm == WHITE ? BLACK : WHITE)];
+        int bucket = outputBucket(b);
+
+        const int16_t* w = net.outWeights[bucket];
+
+        int64_t sum = int64_t(screluDot(us, w)) + screluDot(them, w + H);
+        sum /= QA;
+        sum += net.outBias[bucket];
+        return static_cast<int>(sum * SCALE / (QA * QB));
+    }
+#else
+
+    void addRow(int16_t* acc, const int16_t* row){ for(int i = 0; i < H; i++) acc[i] += row[i]; }
+    void subRow(int16_t* acc, const int16_t* row){ for(int i = 0; i < H; i++) acc[i] -= row[i]; }
+   void addSub(const int16_t* parent, int16_t* child, const int16_t* a0, const int16_t* s0){
+    for(int i = 0; i < H; i++) child[i] = parent[i] + a0[i] - s0[i];
+}
+void addSubSub(const int16_t* parent, int16_t* child, const int16_t* a0, const int16_t* s0, const int16_t* s1){
+    for(int i = 0; i < H; i++) child[i] = parent[i] + a0[i] - s0[i] - s1[i];
+}
+void addAddSubSub(const int16_t* parent, int16_t* child, const int16_t* a0, const int16_t* a1, const int16_t* s0, const int16_t* s1){
+    for(int i = 0; i < H; i++) child[i] = parent[i] + a0[i] + a1[i] - s0[i] - s1[i];
+}
+    int evaluate(AccEntry* stack, int top, const Board& b, FinnyTable& ft){
+         int p = pIdx(b.sideToMove());
+        lazyUpdate(stack, top, WHITE, b, ft);
+        lazyUpdate(stack, top, BLACK, b, ft);
+        const Accumulator& acc = stack[top].acc;
+        int stm = b.sideToMove();
+        int64_t sum = 0;
+        const int16_t* us = acc.v[p];
+        const int16_t* them = acc.v[stm == WHITE ? 1 : 0];
+        int bucket = outputBucket(b);
+        for(int i = 0; i < H; i++){
+            int32_t u = std::clamp<int32_t>(us[i], 0, QA);
+            int32_t t = std::clamp<int32_t>(them[i], 0, QA);
+            sum += u * u * net.outWeights[bucket][i];
+            sum += t * t * net.outWeights[bucket][H + i];
+        }
+        sum /= QA;
+        sum += net.outBias[bucket];
+        return sum * SCALE / (QA * QB);
+    }
+
+#endif
+        void applyPerspective(int p, const Accumulator& parent, Accumulator& child, const Delta& d, const Board& b){
         
         bool mirrored = mirrorOf(b, p);
         int bucket = bucketOf(b, p);
@@ -214,46 +268,6 @@ namespace nnue {
             stack[j + 1].computed[pi] = true;
         }
     }
-
-    int evaluate(AccEntry* stack, int top, const Board& b, FinnyTable& ft){
-        int p = pIdx(b.sideToMove());
-        lazyUpdate(stack, top, WHITE, b, ft);
-        lazyUpdate(stack, top, BLACK, b, ft);
-        const Accumulator& acc = stack[top].acc;
-        int stm = b.sideToMove();
-
-        const int16_t* us = acc.v[p];
-        const int16_t* them = acc.v[pIdx(stm == WHITE ? BLACK : WHITE)];
-        int bucket = outputBucket(b);
-
-        const int16_t* w = net.outWeights[bucket];
-
-        int64_t sum = int64_t(screluDot(us, w)) + screluDot(them, w + H);
-        sum /= QA;
-        sum += net.outBias[bucket];
-        return static_cast<int>(sum * SCALE / (QA * QB));
-    }
-#else
-    void addRow(int16_t* acc, const int16_t* row){ for(int i = 0; i < H; i++) acc[i] += row[i]; }
-    void subRow(int16_t* acc, const int16_t* row){ for(int i = 0; i < H; i++) acc[i] -= row[i]; }
-    int evaluate(AccEntry& e, const Board& b, FinnyTable& ft){
-        const int16_t* us = acc.v[pIdx(sideToMove)];
-        const int16_t* them = acc.v[pIdx(sideToMove == WHITE ? BLACK : WHITE)];
-
-        int64_t sum = 0;
-
-        for(int i = 0; i < H; i++){
-            int32_t u = std::clamp<int32_t>(us[i], 0, QA);
-            int32_t t = std::clamp<int32_t>(them[i], 0, QA);
-            sum += u * u * net.outWeights[bucket][i];
-            sum += t * t * net.outWeights[bucket][H + i];
-        }
-        sum /= QA;
-        sum += net.outBias[bucket];
-        return sum * SCALE / (QA * QB);
-    }
-
-#endif
     void refreshFromFinny(const Board& b, FinnyTable& ft, Accumulator& out, int p){
         bool mirrored = mirrorOf(b, p);
         int bucket = bucketOf(b, p);
