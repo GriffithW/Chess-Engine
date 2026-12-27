@@ -54,15 +54,6 @@ constexpr int INF  = 1'000'000;
         return s;
     }
 
-    void Searcher::pickMoveQ(MoveList& moves, int scores[], int start){
-        int best = start;
-        for(int i = start; i < moves.count; ++i){
-            if(scores[i] > scores[best]) best = i;
-        }
-        std::swap(moves[start], moves[best]);
-        std::swap(scores[start], scores[best]);
-    }
-
     bool Searcher::isQuiet(Move m) const{
         return !(m.flag & CAPTURE) && !(m.flag & PROMOTION);
     }
