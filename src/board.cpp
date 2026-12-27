@@ -200,6 +200,9 @@ bool Board::loadBoardFromFEN(const std::string& fen){
     std::fill(std::begin(pieceOn), std::end(pieceOn), -1);
     hash = 0;
     pawnHash = 0;
+    nonPawnHash[0] = 0;
+    nonPawnHash[1] = 0;
+    
     for(auto& n : bitboards)
         n = 0;
 

@@ -67,7 +67,9 @@ namespace search {
         X(captOrderDiv, "CaptOrderDiv", 8,  2,  32) \
         X(captSeeDiv, "CaptSeeDiv", 64,  16,  256) \
         X(corrWeightMax, "CorrWeightMax", 16,  8,  32) \
-        X(aspGrowth, "AspGrowth", 200,  130,  300) 
+        X(aspGrowth, "AspGrowth", 200,  130,  300) \
+        X(corrPawnWeight, "CorrPawnWeight", 100, 10, 200) \
+        X(corrNonPawnWeight, "CorrNonPawnWeight", 50, 10, 200)
 
     struct SearchParams {
         #define X(var, name, def, lo, hi) int var = def;

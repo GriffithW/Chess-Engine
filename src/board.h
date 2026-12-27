@@ -60,16 +60,19 @@ public:
         && halfmoveClock == o.halfmoveClock && fullmoveNumber == o.fullmoveNumber
         && std::equal(pieceOn, pieceOn + 64, o.pieceOn)
         && std::equal(bitboards, bitboards + 8, o.bitboards)
-        && accStack[accTop] == o.accStack[o.accTop];
+        && accStack[accTop] == o.accStack[o.accTop]
+        && nonPawnHash[0] == o.nonPawnHash[0] && nonPawnHash[1] == o.nonPawnHash[1]
+        && pawnHash == o.pawnHash;
 }
 
     uint64_t hashKey() const {return hash;}
     uint64_t pawnKey() const {return pawnHash;}
+    uint64_t nonPawnKey(int color) const { return color == WHITE ? nonPawnHash[0] : nonPawnHash[1];}
     uint64_t computeHash();
     bool epCapturable(int sq, int by) const;
     bool isRepetition() const;
     bool isFiftyMoves() const {return halfmoveClock >= 100;}
-
+    Bitboard getNonPawnsColor(int color) { return bitboards[color] & ~bitboards[PAWN]; }
     NullUndo makeNullMove();
 
     void unmakeNullMove(const NullUndo& undo);
@@ -96,7 +99,7 @@ private:
     int accTop = 0;
     nnue::Delta delta;
     bool updateNNUE = true;
-
+    uint64_t nonPawnHash[2] = {};
     uint64_t hash = 0;
     int pieceOn[64]{};
     uint64_t bitboards[8] = {};
@@ -114,6 +117,8 @@ private:
         pieceOn[pos] = type;
         hash ^= zobrist::PIECE_KEYS[color - WHITE][type][pos];
         if(type == PAWN) pawnHash ^= zobrist::PIECE_KEYS[color - WHITE][type][pos];
+        if(type != PAWN) nonPawnHash[color - WHITE] ^= zobrist::PIECE_KEYS[color - WHITE][type][pos];
+
         #if defined(NNUE_SIMD)
         if(updateNNUE) delta.addPiece(color, type, pos);
 
@@ -128,6 +133,7 @@ private:
         pieceOn[pos] = type;
         hash ^= zobrist::PIECE_KEYS[color - WHITE][type][pos];
         if(type == PAWN) pawnHash ^= zobrist::PIECE_KEYS[color - WHITE][type][pos];
+        if(type != PAWN) nonPawnHash[color - WHITE] ^= zobrist::PIECE_KEYS[color - WHITE][type][pos];
     }
 
 
@@ -148,6 +154,7 @@ private:
         clearBit(bitboards[color], pos);
         pieceOn[pos] = NO_PIECE;
         if(type == PAWN) pawnHash ^= zobrist::PIECE_KEYS[color - WHITE][type][pos];
+        if(type != PAWN) nonPawnHash[color - WHITE] ^= zobrist::PIECE_KEYS[color - WHITE][type][pos];
         #if defined(NNUE_SIMD)
             if(updateNNUE) delta.subPiece(color, type, pos);
         #else
