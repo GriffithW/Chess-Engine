@@ -70,7 +70,7 @@ public:
     bool isFiftyMoves() const {return halfmoveClock >= 100;}
 
     NullUndo makeNullMove();
-
+    void copyFrom(const Board& b);
     void unmakeNullMove(const NullUndo& undo);
     nnue::FinnyTable& getFinnyTable(){return finny;}
     Bitboard attackersTo(int sq, Bitboard occ) const;
