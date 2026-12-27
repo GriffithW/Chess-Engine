@@ -100,10 +100,10 @@ namespace nnue {
             for(int i = 0; i < H; i += 8) 
                 vst1q_s16(acc + i, vaddq_s16(vld1q_s16(acc + i), vld1q_s16(row + i)));
             }
-        void subRow(int16_t* acc, const int16_t* subRow){
+        void subRow(int16_t* acc, const int16_t* row){
             for(int i = 0; i < H; i += 8) 
                 vst1q_s16(acc + i, vsubq_s16(vld1q_s16(acc + i), vld1q_s16(row + i)));
-            }
+            
         }
         void addSub(const int16_t* parent, int16_t* child, const int16_t* addRow, const int16_t* subRow){
             for(int i = 0; i < H; i += 8){
