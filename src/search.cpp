@@ -436,7 +436,7 @@ constexpr int INF  = 1'000'000;
             uint64_t nodeBefore = shared.nodes[id].n.load(std::memory_order_relaxed);
 
             board.makeMove(m);
-
+            table->prefetch(board.hashKey());
             if(board.isCheck(mover)){
                 board.unmakeMove(m);
                 continue;
