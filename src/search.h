@@ -50,6 +50,7 @@ namespace search {
         X(lmrPv, "LmrPv", 1024,  0,  2048) \
         X(lmrImproving, "LmrImproving", 1024,  0,  2048) \
         X(lmrHistDiv, "LmrHistDiv", 8192,  4096,  16384) \
+        X(lmrCut, "LmrCut", 1024,  0,  4096) \
         X(rfpImproving, "RfpImproving", 90,  0,  160) \
         X(nmpDepthDiv, "NmpDepthDiv", 3,  2,  6) \
         X(nmpEvalDiv, "NmpEvalDiv", 200,  100,  400) \
@@ -133,7 +134,7 @@ class Searcher {
         int negamax(int depth, int alpha, int beta, int ply, bool cutNode);
 
         struct SingularResult {int extension = 0; bool cutoff = false; };
-        SingularResult singularExtension(const TTProbe& tt, int depth, int beta, int ply, bool pvNode, StackEntry* ss, bool cutNdoe);
+        SingularResult singularExtension(const TTProbe& tt, int depth, int beta, int ply, bool pvNode, StackEntry* ss, bool cutNode);
         int lmrReduction(int depth, int newDepth, int legal, bool pvNode, bool improving, int histScore, bool cutNode);
 };
 

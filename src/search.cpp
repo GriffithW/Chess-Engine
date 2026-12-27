@@ -151,7 +151,7 @@ constexpr int INF  = 1'000'000;
     int Searcher::lmrReduction(int depth, int newDepth, int legal, bool pvNode, bool improving, int histScore, bool cutNode){
         int R = LMR_TABLE[std::min(depth, 63)][std::min(legal, 255)];
         R -= histScore * 1024 / search::params.lmrHistDiv;
-        if(cutNode) R += 2048;
+        R += cutNode * search::params.lmrCut;
         R -= pvNode * search::params.lmrPv;
         if(!improving)
             R += search::params.lmrImproving;
