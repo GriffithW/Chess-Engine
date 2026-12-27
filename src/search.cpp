@@ -286,6 +286,7 @@ constexpr int INF  = 1'000'000;
         Move ttMove = tt.move;
         Move best = tt.move;
 
+
         countNode();
 
         int cut;
@@ -308,6 +309,9 @@ constexpr int INF  = 1'000'000;
             }
         }
 
+        if(!inCheck && ttMove == Move{} && depth >= 4 && ply > 0)
+            depth--;
+            
         
         int rawEval = inCheck ? NO_EVAL : board.nnueEval();
         int staticEval = inCheck ? NO_EVAL : hist.correctEval(rawEval);
