@@ -5,7 +5,7 @@
 
 using Bitboard = std::uint64_t;
 
-enum Bound : uint8_t {EXACT, LOWER, UPPER};
+enum Bound : uint8_t {EXACT, LOWER, UPPER, NONE};
 
 enum { PAWN, KNIGHT, BISHOP, ROOK, QUEEN, KING, WHITE, BLACK };
 
@@ -19,7 +19,8 @@ enum GenType { ALL_MOVES, CAPTURES_ONLY, NOISY, QUIETGEN };
 constexpr int MAX_PLY = 128;
 constexpr int NO_PIECE = -1;
 constexpr int NO_EVAL = -1'000'000;
-
+constexpr int NO_SCORE = 0;
+constexpr int NO_DEPTH = -7;
 
 struct Move {
     int from;
@@ -33,7 +34,7 @@ struct TTProbe {
     bool hit = false;
     Move move {};
     int score = 0;
-    int eval = 0;
+    int eval = NO_EVAL;
     int depth = 0;
     Bound bound = EXACT;
 };

@@ -68,7 +68,7 @@ static TTEntry unpackData(uint64_t key, uint64_t d){
     return {key, m, score, eval, depth, bound};
 }
 
-static int depthOf(uint64_t d){ return int((d >> ttLayout::DEPTH_SHIFT) & 0xFF) - 8; }
+static int depthOf(uint64_t d){ return int((d >> ttLayout::DEPTH_SHIFT) & 0xFF) - ttLayout::DEPTH_OFFSET; }
 static uint8_t ageOf(uint64_t d) { return (d >> ttLayout::AGE_SHIFT) & 63; }
 static Bound boundOf(uint64_t d) { return Bound((d >> ttLayout::BOUND_SHIFT) & 3); }
 
@@ -115,6 +115,7 @@ TTProbe TranspositionTable::probeTT(uint64_t hash, int ply) const{
         uint64_t key = s.key.load(std::memory_order_relaxed);
         if(hash == (key ^ data)){ 
             const auto& e = unpackData(key ^ data, data);
+            if(e.bound == NONE) return {false, Move{}, NO_SCORE, e.eval, NO_DEPTH, NONE};
             return {true, e.best, scoreFromTT(e.score, ply), e.eval, e.depth, e.bound};
         }
     }

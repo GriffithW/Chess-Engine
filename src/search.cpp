@@ -206,10 +206,15 @@ constexpr int INF  = 1'000'000;
         int raw = NO_EVAL;
         int standpat;
         if(!inCheck){
-            raw = (tt.hit && tt.eval != NO_EVAL) ? tt.eval : board.nnueEval();
+            raw = (tt.eval != NO_EVAL) ? tt.eval : board.nnueEval();
             standpat = hist.correctEval(raw);
             if(isValidTTEval(tt, standpat))
                 standpat = tt.score;
+
+            if(tt.eval == NO_EVAL){
+                storeTT(board.hashKey(), Move{}, NO_SCORE, raw, ply, NO_DEPTH, NONE);
+            }
+
             if(standpat >= beta)
                 return beta;
             if(standpat > alpha)
@@ -323,7 +328,7 @@ constexpr int INF  = 1'000'000;
         
         int rawEval = NO_EVAL;
         if(!inCheck)
-            rawEval = (tt.hit && tt.eval != NO_EVAL) ? tt.eval : board.nnueEval();
+            rawEval = (tt.eval != NO_EVAL) ? tt.eval : board.nnueEval();
 
         int staticEval = inCheck ? NO_EVAL : hist.correctEval(rawEval);
         ss->staticEval = staticEval;
@@ -332,7 +337,9 @@ constexpr int INF  = 1'000'000;
         if(!inCheck && !excluding && isValidTTEval(tt, eval))
             eval = tt.score;
 
-
+        if(tt.eval == NO_EVAL && !inCheck && !excluding){
+                storeTT(board.hashKey(), Move{}, NO_SCORE, rawEval, ply, NO_DEPTH, NONE);
+            }
         //razoring
         if(search::params.useRazoring && !inCheck && !excluding && ply > 0 && !pvNode && depth <= 3 && std::abs(alpha) < MATE - 1000 && eval + search::params.razorMargin * depth < alpha){
             int qs = quiescence(alpha, beta, ply);
