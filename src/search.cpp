@@ -308,6 +308,7 @@ constexpr int INF  = 1'000'000;
 
         countNode();
 
+        if(ttMove == Move{} && depth >= 4) depth--;
         int cut;
         if(!pvNode && !excluding && ply > 0 && ttCutoff(tt, depth, alpha, beta, cut))
             return cut;
@@ -389,7 +390,6 @@ constexpr int INF  = 1'000'000;
         int oldAlpha = alpha;
         int legal = 0;
 
-        if((pvNode || cutNode) && ttMove == Move{} && depth >= 4) depth--;
         MovePicker picker(board, ttMove, ss->killers[0], ss->killers[1], ply, info, hist);
         //for late move pruning
         int quietMoves = 0;
