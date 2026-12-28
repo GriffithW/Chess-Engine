@@ -19,7 +19,6 @@ class History {
         void updateCaptHist(Move m, int bonus);
         int getCaptHist(int piece, int color, int to, int victim) const;
         void gravity(int& h, int bonus);
-        int scoreMoveQ(const Move& m, const Move& ttMove) const;
     private:
         const Board& board;
         int contHist[12][64][12][64]{};

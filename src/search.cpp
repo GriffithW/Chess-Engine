@@ -225,21 +225,22 @@ constexpr int INF  = 1'000'000;
             
         }
         MoveList moves;
-        movegen::generateMoves(board, moves, inCheck ? ALL_MOVES : CAPTURES_ONLY);
+        movegen::generateMoves(board, moves, inCheck ? ALL_MOVES : NOISY);
 
 
         int legal = 0;
         int scores[256];
         for(int i = 0; i < moves.count; ++i){
-            scores[i] = hist.scoreMoveQ(moves[i], ttMove);
+            scores[i] = moves[i] == ttMove ? 1'000'000 : hist.noisyScore(moves[i]);
         }
 
         for(int i = 0; i < moves.count; ++i){
             pickMoveQ(moves, scores, i);
             Move m = moves[i];
 
+            if(!inCheck && (m.flag & PROMOTION) && m.promotion != QUEEN) continue;
             if(!inCheck && !board.seeGE(m, -search::params.qsSeeMargin)) continue;
-            
+
             int victim = m.flag & EN_PASSANT ? PAWN : board.pieceAt(m.to);
             if(!inCheck && (m.flag & CAPTURE) &&  !(m.flag & PROMOTION) && standpat + PIECE_VALUES[victim] + search::params.deltaMargin < alpha)
                 continue;
@@ -308,7 +309,7 @@ constexpr int INF  = 1'000'000;
 
         countNode();
         
-        if(((cutNode && depth >= 6) || (pvNode && depth >= 4)) && ttMove == Move{} ) depth--;
+
         int cut;
         if(!pvNode && !excluding && ply > 0 && ttCutoff(tt, depth, alpha, beta, cut))
             return cut;
@@ -389,7 +390,7 @@ constexpr int INF  = 1'000'000;
 
         int oldAlpha = alpha;
         int legal = 0;
-
+        if((pvNode || cutNode) && ttMove == Move{} && depth >= 4) depth--;
         MovePicker picker(board, ttMove, ss->killers[0], ss->killers[1], ply, info, hist);
         //for late move pruning
         int quietMoves = 0;

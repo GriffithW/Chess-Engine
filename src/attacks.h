@@ -5,6 +5,13 @@
 namespace attacks {
     void init();
 
+    struct Magic {
+        Bitboard mask;
+        uint64_t magic;
+        Bitboard* table;
+        int shift;
+    };
+
     Bitboard knight(int pos);
 
     Bitboard king(int pos);
