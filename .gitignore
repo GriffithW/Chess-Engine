@@ -2,6 +2,7 @@ build/
 .vscode/
 build-release/
 build-Debug/
+build-pgo/
 versions/
 data/
 
@@ -29,4 +30,7 @@ build-versions/
 syzygy/
 .DS_Store
 engine_v14
+<<<<<<< Updated upstream
 engine6
+=======
+>>>>>>> Stashed changes

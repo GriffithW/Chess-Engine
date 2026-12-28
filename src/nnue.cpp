@@ -90,15 +90,18 @@ namespace nnue {
     int64_t screluDot(const int16_t* acc, const int16_t* weights){
         const __m256i zero = _mm256_setzero_si256();
         const __m256i qa = _mm256_set1_epi16(QA);
-        __m256i sum = _mm256_setzero_si256();
-        for(int i = 0; i < H; i += 16){
-            __m256i v = _mm256_load_si256(reinterpret_cast<const __m256i*>(acc + i));
-            v = _mm256_min_epi16(_mm256_max_epi16(v, zero), qa);
-            __m256i w = _mm256_load_si256(reinterpret_cast<const __m256i*>(weights + i));
-            __m256i vw = _mm256_mullo_epi16(v, w);
-            sum = _mm256_add_epi32(sum, _mm256_madd_epi16(vw, v));
+        __m256i s0 = _mm256_setzero_si256(), s1 = s0;
+        for(int i = 0; i < H; i += 32){
+            __m256i a = _mm256_load_si256(reinterpret_cast<const __m256i*>(acc + i));
+            __m256i b = _mm256_load_si256(reinterpret_cast<const __m256i*>(acc + i + 16));
+            a = _mm256_min_epi16(_mm256_max_epi16(a, zero), qa);
+            b = _mm256_min_epi16(_mm256_max_epi16(b, zero), qa);
+            __m256i aw = _mm256_mullo_epi16(a, _mm256_load_si256(reinterpret_cast<const __m256i*>(weights + i)));
+            __m256i bw = _mm256_mullo_epi16(b, _mm256_load_si256(reinterpret_cast<const __m256i*>(weights + i + 16)));
+            s0 = _mm256_add_epi32(s0, _mm256_madd_epi16(aw, a));
+            s1 = _mm256_add_epi32(s1, _mm256_madd_epi16(bw, b));
         }
-
+        __m256i sum = _mm256_add_epi32(s0, s1);
         __m256i lo  = _mm256_cvtepi32_epi64(_mm256_castsi256_si128(sum));
         __m256i hi  = _mm256_cvtepi32_epi64(_mm256_extracti128_si256(sum, 1));
         __m256i s64 = _mm256_add_epi64(lo, hi);
@@ -162,9 +165,6 @@ namespace nnue {
     #endif
     #if defined(NNUE_SIMD)
     
-    
-
-
     int evaluate(AccEntry* stack, int top, const Board& b, FinnyTable& ft){
         int p = pIdx(b.sideToMove());
         lazyUpdate(stack, top, WHITE, b, ft);
