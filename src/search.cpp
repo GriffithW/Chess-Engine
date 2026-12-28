@@ -347,6 +347,7 @@ constexpr int INF  = 1'000'000;
             }
 
         
+        if((pvNode || cutNode) && ttMove == Move{} && depth >= 4) depth--;
 
         //razoring
         if(search::params.useRazoring && !inCheck && !excluding && ply > 0 && !pvNode && depth <= 3 && std::abs(alpha) < MATE - 1000 && eval + search::params.razorMargin * depth < alpha){
@@ -390,7 +391,6 @@ constexpr int INF  = 1'000'000;
 
         int oldAlpha = alpha;
         int legal = 0;
-        if((pvNode || cutNode) && ttMove == Move{} && depth >= 4) depth--;
         MovePicker picker(board, ttMove, ss->killers[0], ss->killers[1], ply, info, hist);
         //for late move pruning
         int quietMoves = 0;
