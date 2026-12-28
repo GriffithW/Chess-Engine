@@ -428,7 +428,7 @@ constexpr int INF  = 1'000'000;
 
                 //late move pruning / futility pruning /history pruning
                 if(ply > 0 && !pvNode && !inCheck && !givesCheck && legal > 1 && alpha > -MATE + 1000){
-                    bool lmp = depth <= 3 && quietMoves > (search::params.lmpBase * 100 + search::params.lmpMult * depth * depth) / (improving ? 100  : search::params.lmpImpDiv);
+                    bool lmp = depth <= 6 && quietMoves > (search::params.lmpBase * 100 + search::params.lmpMult * depth * depth) / (improving ? 100  : search::params.lmpImpDiv);
                     bool fp = search::params.useFP && depth <= 8 && eval + search::params.fpBase + search::params.fpMult * depth <= alpha;
                     
                     if(lmp || fp ){
