@@ -347,6 +347,7 @@ constexpr int INF  = 1'000'000;
             }
 
         
+       
 
         //razoring
         if(search::params.useRazoring && !inCheck && !excluding && ply > 0 && !pvNode && depth <= 3 && std::abs(alpha) < MATE - 1000 && eval + search::params.razorMargin * depth < alpha){
@@ -390,7 +391,6 @@ constexpr int INF  = 1'000'000;
 
         int oldAlpha = alpha;
         int legal = 0;
-        if((pvNode || cutNode) && ttMove == Move{} && depth >= 4) depth--;
         MovePicker picker(board, ttMove, ss->killers[0], ss->killers[1], ply, info, hist);
         //for late move pruning
         int quietMoves = 0;
@@ -400,7 +400,7 @@ constexpr int INF  = 1'000'000;
         
         Move captureList[32];
         int capturesTried = 0;
-        
+        if(depth >= 4 && (pvNode || cutNode) && (ttMove == Move{} || tt.depth < depth - 4)) depth--;
         Move m;
         while(!((m = picker.next()) == Move{})){
             int mover = board.sideToMove();
@@ -428,7 +428,7 @@ constexpr int INF  = 1'000'000;
 
                 //late move pruning / futility pruning /history pruning
                 if(ply > 0 && !pvNode && !inCheck && !givesCheck && legal > 1 && alpha > -MATE + 1000){
-                    bool lmp = depth <= 3 && quietMoves > (search::params.lmpBase * 100 + search::params.lmpMult * depth * depth) / (improving ? 100  : search::params.lmpImpDiv);
+                    bool lmp = depth <= 6 && quietMoves > (search::params.lmpBase * 100 + search::params.lmpMult * depth * depth) / (improving ? 100  : search::params.lmpImpDiv);
                     bool fp = search::params.useFP && depth <= 8 && eval + search::params.fpBase + search::params.fpMult * depth <= alpha;
                     
                     if(lmp || fp ){
