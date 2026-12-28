@@ -1,9 +1,13 @@
 
 #include "attacks.h"
 #include "types.h"
+#include <random>
+
 
 namespace attacks {
     namespace {
+        static Magic rookMagics[64], bishopMagics[64];
+        static Bitboard rookTable[102400], bishopTable[5248];
         enum {NORTH, SOUTH, EAST, WEST, NORTHEAST, NORTHWEST, SOUTHEAST, SOUTHWEST};
 
         const int knightMoves[8][2] = { {1, 2}, {-1, 2}, {1, -2}, { -1, -2}, {2, 1}, {-2, 1}, {2, -1}, {-2, -1} };
@@ -101,6 +105,17 @@ namespace attacks {
                 return attack;
             }
 
+        Bitboard slowBishop(Bitboard occupied, int pos){
+            return rayAttacks(occupied, pos, NORTHWEST) | rayAttacks(occupied, pos, NORTHEAST) | rayAttacks(occupied, pos, SOUTHWEST) | rayAttacks(occupied, pos, SOUTHEAST);
+        }
+
+        Bitboard slowRook(Bitboard occupied, int pos){
+            return rayAttacks(occupied, pos, WEST) | rayAttacks(occupied, pos, EAST) | rayAttacks(occupied, pos, SOUTH) | rayAttacks(occupied, pos, NORTH);
+        }
+
+        Bitboard slowQueen(Bitboard occupied, int pos){
+            return bishop(occupied, pos) | rook(occupied, pos);
+        }
     }
 
     void init(){
@@ -108,7 +123,7 @@ namespace attacks {
         makeKingTable();
         makePawnTable();
         makeRayTable();
-
+        initMagic();
         // for(int i = 0; i < 64; ++i){
         //     Coords coords = intToCoords(i);
         //     std::cout << "rank: " << coords.rank + 1 << " file: " << char('A' + coords.file) << '\n';
@@ -130,18 +145,114 @@ namespace attacks {
     }
 
     Bitboard bishop(Bitboard occupied, int pos){
-        return rayAttacks(occupied, pos, NORTHWEST) | rayAttacks(occupied, pos, NORTHEAST) | rayAttacks(occupied, pos, SOUTHWEST) | rayAttacks(occupied, pos, SOUTHEAST);
+        return bishopMagics[pos].slice[bishopMagics[pos].index(occupied)];
     }
 
     Bitboard rook(Bitboard occupied, int pos){
-        return rayAttacks(occupied, pos, WEST) | rayAttacks(occupied, pos, EAST) | rayAttacks(occupied, pos, SOUTH) | rayAttacks(occupied, pos, NORTH);
+        return rookMagics[pos].slice[rookMagics[pos].index(occupied)];
     }
 
     Bitboard queen(Bitboard occupied, int pos){
         return bishop(occupied, pos) | rook(occupied, pos);
     }
 
-    
+    void trim(Bitboard& a, int sq){
+        if(sq / 8 != 0) a &= ~RANK_8;
+        if(sq / 8 != 7) a &= ~RANK_1;
+        if(sq % 8 != 0) a &= ~FILES[0];
+        if(sq % 8 != 7) a &= ~FILES[7];
+    }
+    struct PRNG {
+        uint64_t s;
+        explicit PRNG(uint64_t seed) : s(seed) {}
+        uint64_t next() {
+            s ^= s >> 12;
+            s ^= s << 25;
+            s ^= s >> 27;
+            return s * 0x2545F4914F6CDD1DULL;
+        }
+        uint64_t sparse() {return next() & next() & next(); }
+    };
+
+    bool tryMagic(Magic& m, Bitboard* subsets, Bitboard* attacks, Bitboard* used, int count, PRNG& rng){
+        
+        while(true){
+            uint64_t mag = rng.sparse();
+            if(popcount((m.mask * mag) >> 56) < 6) continue;
+            std::fill(used, used + count, 0);
+            m.magic = mag;
+            bool valid = true;
+            for(int i = 0; i < count; i++){
+                int idx = m.index(subsets[i]);
+                if(used[idx] == 0) used[idx] = attacks[i];
+                else if(used[idx] == attacks[i]) continue;
+                else if(used[idx] != attacks[i]){
+                    valid = false;
+                    break;
+                }
+            }
+            if(valid){
+                std::copy(used, used + count, m.slice);
+                return true;
+            }
+        }
+        return false;
+    }
+
+
+    void initRookMagic(PRNG& rng){
+        static Bitboard subsets[4096] = {}, attacks[4096] = {}, used[4096] = {};
+        Bitboard* slice = rookTable;
+        for(int i = 0; i < 64; i++){
+            Bitboard mask = slowRook(0, i);
+            trim(mask, i);
+            int n = popcount(mask);
+            rookMagics[i].mask = mask;
+            rookMagics[i].shift = 64 - n;
+            rookMagics[i].slice = slice;
+            Bitboard set = 0;
+            int count = 0;
+            do{
+                subsets[count] = set;
+                attacks[count] = slowRook(set, i);
+                count++;
+                set = (set - mask) & mask;
+            }
+            while(set != 0);
+            tryMagic(rookMagics[i], subsets, attacks, used, count, rng);
+            slice += count;
+        }
+    }
+
+    void initBishopMagic(PRNG& rng){
+        static Bitboard subsets[4096] = {}, attacks[4096] = {}, used[4096] = {};
+        Bitboard* slice = bishopTable;
+        for(int i = 0; i < 64; i++){
+            Bitboard mask = slowBishop(0, i);
+            trim(mask, i);
+            int n = popcount(mask);
+            bishopMagics[i].mask = mask;
+            bishopMagics[i].shift = 64 - n;
+            bishopMagics[i].slice = slice;
+            Bitboard set = 0;
+            int count = 0;
+            do{
+                subsets[count] = set;
+                attacks[count] = slowBishop(set, i);
+                count++;
+                set = (set - mask) & mask;
+            }
+            while(set != 0);
+            tryMagic(bishopMagics[i], subsets, attacks, used, count, rng);
+            slice += count;
+        }
+    }
+
+    void initMagic(){
+        PRNG rng(0x1234567);
+        initBishopMagic(rng);
+        initRookMagic(rng);
+    }
 }
 
 

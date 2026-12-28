@@ -8,10 +8,12 @@ namespace attacks {
     struct Magic {
         Bitboard mask;
         uint64_t magic;
-        Bitboard* table;
+        Bitboard* slice;
         int shift;
+        int index(Bitboard occ) const {return int(((occ & mask) * magic) >> shift);}
     };
 
+    
     Bitboard knight(int pos);
 
     Bitboard king(int pos);
@@ -23,7 +25,7 @@ namespace attacks {
     Bitboard rook(Bitboard occupied, int pos);
 
     Bitboard queen(Bitboard occupied, int pos);
-
+    void initMagic();
     constexpr Bitboard getAttackType(int piece, int pos, Bitboard occupied = 0, int color = WHITE){
         switch(piece){
             case KNIGHT:
