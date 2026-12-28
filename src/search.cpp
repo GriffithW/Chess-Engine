@@ -5,6 +5,8 @@
 #include "movepicker.h"
 #include "tb.h"
 #include "fathom/tbprobe.h"
+#include <thread>
+#include <chrono>
 constexpr int INF  = 1'000'000;
     void Searcher::countNode(){
         shared.nodes[id].n.store(shared.nodes[id].n.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed);
@@ -134,7 +136,7 @@ constexpr int INF  = 1'000'000;
     bool Searcher::shouldAbort(){
         uint64_t n = shared.nodes[id].n.load(std::memory_order_relaxed);
         if(shared.limits.hardNodes && n >= shared.limits.hardNodes) shared.stop = true;
-        if(id == 0 && (n & 2047) == 0 && info.canStop && timemanager.hardLimitReached())
+        if(!shared.pondering && id == 0 && (n & 2047) == 0 && info.canStop && timemanager.hardLimitReached())
             shared.stop = true;
         return shared.stop.load(std::memory_order_relaxed);
     }
@@ -597,7 +599,7 @@ constexpr int INF  = 1'000'000;
 
         timemanager.setLimits(shared.limits);
         for(int i = 1; i <= shared.limits.depth; ++i){
-            if(id == 0 && info.canStop && timemanager.shouldStop()) break;
+            if(!shared.pondering && id == 0 && info.canStop && timemanager.shouldStop()) break;
             if(shared.limits.softNodes && shared.nodes[id].n >= shared.limits.softNodes) break;
 
             int score = aspirationSearch(i);
@@ -640,11 +642,13 @@ constexpr int INF  = 1'000'000;
         if(id == 0){
             res.nodes = shared.totalNodes();
         }
-
+        res.ponder = (info.pvLength[0] > 1 && info.pvTable[0][0] == best) ? info.pvTable[0][1] : Move{};
         res.best = best;
         res.score = lastScore;
         res.depth = info.completedDepth;
-        if(id == 0){
+        if(id == 0){  
+            while(shared.pondering && !shared.stop)
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
             shared.stop = true;
         }
         

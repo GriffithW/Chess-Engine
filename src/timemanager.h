@@ -8,12 +8,13 @@ class TimeManager {
         bool shouldStop();
         bool hardLimitReached();
         void updateSoftLimit(double sl) { softLimit = sl;};
-        int64_t elapsedMs() const {
-            return std::chrono::duration_cast<std::chrono::milliseconds>(
-                std::chrono::steady_clock::now() - start).count();
-        }
+        static int64_t nowMs(){return std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()).count(); }
+        void restart(){ startMs = nowMs(); }
+        int64_t elapsedMs() const { return nowMs() - startMs; }
     private:
+        
         double softLimit = 0;
         SearchLimits& limits;
-        std::chrono::steady_clock::time_point start;
+        std::atomic<int64_t> startMs;
 };

@@ -16,7 +16,7 @@ struct SharedState {
     std::atomic<bool> stop{false};
     TranspositionTable table;
     std::vector<NodeCounter> nodes;
-
+    std::atomic<bool> pondering{false};
     uint64_t totalNodes() const {
         uint64_t sum = 0;
         for(const auto& c : nodes)
@@ -103,6 +103,7 @@ class Searcher {
     SearchResult search(const Board& root, const SearchLimits& limits);
     Searcher(const Searcher&) = delete;
     Searcher& operator=(const Searcher&) = delete;
+    void restartClock(){timemanager.restart();}
     //int qsearchScore(const Board& root);;
     private:
         SearchInfo info{};

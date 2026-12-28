@@ -127,7 +127,7 @@ void bench(int depth, int threads, int hash) {
         pool.waitForSearch();
         uint64_t searched = 0;
         auto start = std::chrono::steady_clock::now();
-        pool.startSearch(board, shared.limits);
+        pool.startSearch(board, shared.limits, false);
         SearchResult res = pool.result();
         std::chrono::duration<double> elapsed = std::chrono::steady_clock::now() - start;
         searched = res.nodes;

@@ -25,8 +25,11 @@ void ThreadPool::workerLoop(int id){
             }
             res = pickBest();
             res.nodes = shared->totalNodes();
-            if(!shared->limits.silent)
-                std::cout << "bestmove " << moveToString(res.best) << std::endl;
+            if(!shared->limits.silent){
+                std::cout << "bestmove " << moveToString(res.best);
+                if(res.ponder != Move{}) std::cout << " ponder " << moveToString(res.ponder);
+                std::cout << std::endl;
+            }
         }
         {
             std::lock_guard lock(mtx);
@@ -71,10 +74,11 @@ SearchResult ThreadPool::pickBest(){
     return results[bestIdx];
 }
 
-void ThreadPool::startSearch(const Board& root, SearchLimits& limits){
+void ThreadPool::startSearch(const Board& root, SearchLimits& limits, bool ponder){
     waitForSearch();
     shared->limits = limits;
     shared->stop = false;
+    shared->pondering = ponder;
     shared->table.newSearch();
     for (auto& s : searchers) s->setPosition(root);
     {
@@ -133,4 +137,9 @@ void ThreadPool::shutdown(){
     cv.notify_all();
     for (auto& t : threads) pthread_join(t, nullptr);
     threads.clear();
+}
+
+void ThreadPool::ponderhit(){
+    searchers[0]->restartClock();
+    shared->pondering = false;
 }
