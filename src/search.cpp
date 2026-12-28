@@ -596,7 +596,16 @@ constexpr int INF  = 1'000'000;
         Move best{};
         int stability = 0;
         Move prevBest{};
-
+        Move ponderMove{};
+        MoveList moves; //for pondering safety
+        movegen::generateMoves(board, moves);
+        for(const Move& m : moves){
+            int us = board.sideToMove();
+            board.makeMove(m);
+            bool legal = !board.isCheck(us);
+            board.unmakeMove(m);
+            if(legal){ best = m; break; }
+        }
         timemanager.setLimits(shared.limits);
         for(int i = 1; i <= shared.limits.depth; ++i){
             if(!shared.pondering && id == 0 && info.canStop && timemanager.shouldStop()) break;
@@ -617,7 +626,7 @@ constexpr int INF  = 1'000'000;
             best = info.bestMove;
             info.canStop = true;
             info.completedDepth = i;
-
+            ponderMove = info.pvLength[0] > 1 ? info.pvTable[0][1] : Move{};
                 if (!shared.limits.silent){
                     if(id == 0){  
                         printInfo(i, lastScore);
@@ -642,7 +651,7 @@ constexpr int INF  = 1'000'000;
         if(id == 0){
             res.nodes = shared.totalNodes();
         }
-        res.ponder = (info.pvLength[0] > 1 && info.pvTable[0][0] == best) ? info.pvTable[0][1] : Move{};
+        res.ponder = (best == prevBest) ? ponderMove : Move{};
         res.best = best;
         res.score = lastScore;
         res.depth = info.completedDepth;
