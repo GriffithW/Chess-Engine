@@ -347,7 +347,7 @@ constexpr int INF  = 1'000'000;
             }
 
         
-        if((pvNode || cutNode) && ttMove == Move{} && depth >= 4) depth--;
+       
 
         //razoring
         if(search::params.useRazoring && !inCheck && !excluding && ply > 0 && !pvNode && depth <= 3 && std::abs(alpha) < MATE - 1000 && eval + search::params.razorMargin * depth < alpha){
@@ -400,7 +400,7 @@ constexpr int INF  = 1'000'000;
         
         Move captureList[32];
         int capturesTried = 0;
-        
+        if(depth >= 4 && (pvNode || cutNode) && (ttMove == Move{} || tt.depth < depth - 4)) depth--;
         Move m;
         while(!((m = picker.next()) == Move{})){
             int mover = board.sideToMove();
