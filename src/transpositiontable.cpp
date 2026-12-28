@@ -2,7 +2,14 @@
 #include <bit>
 #include <algorithm>
 #include <cstring>
+#include <thread>
+#include <new>
 
+static constexpr std::align_val_t TT_ALIGN{64};
+
+TranspositionTable::~TranspositionTable(){
+    ::operator delete(table, TT_ALIGN);
+}
 namespace ttLayout{
     constexpr int TO_SHIFT = 0, FROM_SHIFT = 6, FLAG_PROMO_SHIFT = 12;
     constexpr int SCORE_SHIFT = 16, EVAL_SHIFT = 32, DEPTH_SHIFT = 48;
@@ -13,8 +20,14 @@ namespace ttLayout{
 
 void TranspositionTable::resize(int mb){
     size_t bytes = static_cast<size_t>(mb) * 1024 * 1024;
-    size_t entries = std::bit_floor(bytes / sizeof(TTCluster));
-    table = std::vector<TTCluster>(entries);
+    size_t n = std::bit_floor(bytes / sizeof(TTCluster));
+    if(n != count){
+        ::operator delete(table, TT_ALIGN);
+        table = nullptr;
+        table = static_cast<TTCluster*>(::operator new(n * sizeof(TTCluster), TT_ALIGN));
+        count = n;
+    }
+    clear();
 }
 
 static uint16_t encodeMove(const Move& m) {
@@ -123,17 +136,25 @@ TTProbe TranspositionTable::probeTT(uint64_t hash, int ply) const{
 }
 
     void TranspositionTable::clear(){
-        for(auto& d : table){
-            for(int i = 0 ; i < 2; ++i){
-            d.entries[i].key.store(0, std::memory_order_relaxed);
-            d.entries[i].data.store(0, std::memory_order_relaxed);
-            }
+        size_t bytes = count * sizeof(TTCluster);
+        unsigned threads = bytes < (64ull << 20) ? 1
+                        : std::max(1u, std::thread::hardware_concurrency());
+        size_t chunk = (count + threads - 1) / threads;
+        std::vector<std::thread> workers;
+        for(unsigned t = 0; t < threads; ++t){
+            size_t start = t * chunk;
+            size_t end = std::min(count, start + chunk);
+            if(start >= end) break;
+            workers.emplace_back([this, start, end]{
+                std::memset(static_cast<void*>(table + start), 0, (end - start) * sizeof(TTCluster));
+            });
         }
+        for(auto& w : workers) w.join();
     }
 
     int TranspositionTable::hashfull() const {
         int used = 0;
-        for(uint64_t c = 0; c < 500 && c < table.size(); c++){
+        for(uint64_t c = 0; c < 500 && c < count; c++){
             for(const TTData& e : table[c].entries){
                 uint64_t d = e.data.load(std::memory_order_relaxed);
                 if(d != 0 && ageOf(d) == age)

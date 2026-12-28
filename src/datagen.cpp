@@ -54,7 +54,7 @@ void Datagen::genData(int n, const std::string& path, uint64_t seed){
     auto searcher = std::make_unique<Searcher>(0, shared);
     bool skip = false;
     SearchLimits openLim; openLim.depth = 10; openLim.softNodes = 3000;  openLim.hardNodes = 10000;  openLim.silent = true;
-    SearchLimits moveLim; moveLim.depth = 60; moveLim.softNodes = 3000; moveLim.hardNodes = 10000; moveLim.silent = true;
+    SearchLimits moveLim; moveLim.depth = 60; moveLim.softNodes = 3000; moveLim.hardNodes = 20000; moveLim.silent = true;
     for(int i = 0; i < n; i++){
 
         board.loadBoardFromFEN(START_FEN);

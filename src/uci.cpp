@@ -111,7 +111,7 @@ namespace uci{
             if(cmd == "uci"){
                 std::cout << "id name MyEngine\n"
                           << "id author Griffith\n"
-                          << "option name Hash type spin default 16 min 1 max 4096\n"
+                          << "option name Hash type spin default 16 min 1 max 16384\n"
                           << "option name Threads type spin default 1 min 1 max 256\n"
                           << "option name Move Overhead type spin default 100 min 0 max 5000\n"
                           << "option name SyzygyPath type string default <empty>\n"
@@ -127,7 +127,7 @@ namespace uci{
                           << "uciok" << std::endl;
             }
             else if(cmd == "isready") std::cout << "readyok" <<std::endl;
-            else if(cmd == "ucinewgame") {pool.waitForSearch(); pool.clear(); board.loadBoardFromFEN(START_FEN); shared.table.resize(mb);}
+            else if(cmd == "ucinewgame") {pool.waitForSearch(); pool.clear(); board.loadBoardFromFEN(START_FEN); shared.table.clear();}
             else if(cmd == "position") handlePosition(board, ss);
             else if(cmd == "go") handleGo(board, ss);
             else if(cmd == "stop" ) pool.stopSearch();
@@ -140,7 +140,7 @@ namespace uci{
 
                 ss >> value;
 
-                if(name == "Hash"){pool.waitForSearch(); int v = std::clamp(std::stoi(value), 1, 4096); shared.table.resize(v); mb = v;}
+                if(name == "Hash"){pool.waitForSearch(); int v = std::clamp(std::stoi(value), 1, 16384); shared.table.resize(v); mb = v;}
                 else if(name == "Threads") {pool.stopSearch(); pool.waitForSearch(); pool.resize(std::clamp(std::stoi(value), 1, 256), shared);}
                 else if (name == "Move Overhead") moveOverhead = std::stoi(value);
                 #define X(var, pname, def, lo, hi) else if (name == pname) search::params.var = std::stoi(value);
