@@ -119,6 +119,7 @@ constexpr int INF  = 1'000'000;
                   << " time " << ms
                   << " nodes " << n
                   << " nps " << nps
+                  << " hashfull " << table->hashfull()
                   << " pv " << pvString() << std::endl;
     }
     // int Searcher::qsearchScore(const Board& board){

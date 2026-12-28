@@ -130,3 +130,15 @@ TTProbe TranspositionTable::probeTT(uint64_t hash, int ply) const{
             }
         }
     }
+
+    int TranspositionTable::hashfull() const {
+        int used = 0;
+        for(uint64_t c = 0; c < 500 && c < table.size(); c++){
+            for(const TTData& e : table[c].entries){
+                uint64_t d = e.data.load(std::memory_order_relaxed);
+                if(d != 0 && ageOf(d) == age)
+                    used++;
+            }
+        }
+        return used;
+    }

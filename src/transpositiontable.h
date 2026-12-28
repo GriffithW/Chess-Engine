@@ -20,6 +20,7 @@ class TranspositionTable{
         void clear();
         void newSearch(){age = (age + 1) & 63;}
         TTProbe probeTT(uint64_t, int ply) const;
+        int hashfull() const;
     private:
         const TTCluster& cluster(uint64_t hash) const {return table[hash & (table.size() - 1)]; };
         TTCluster& cluster(uint64_t hash) {return table[hash & (table.size() - 1)]; }
