@@ -117,47 +117,102 @@ namespace nnue {
             
         }
         void addSub(const int16_t* parent, int16_t* child, const int16_t* addRow, const int16_t* subRow){
-            for(int i = 0; i < H; i += 8){
-                int16x8_t v = vld1q_s16(parent + i);
-                v = vaddq_s16(v, vld1q_s16(addRow + i));
-                v = vsubq_s16(v, vld1q_s16(subRow + i));
-                vst1q_s16(child + i, v);
+            for(int i = 0; i < H; i += 32){
+                int16x8_t v0 = vld1q_s16(parent + i);
+                int16x8_t v1 = vld1q_s16(parent + i + 8);
+                int16x8_t v2 = vld1q_s16(parent + i + 16);
+                int16x8_t v3 = vld1q_s16(parent + i + 24);
+                v0 = vaddq_s16(v0, vld1q_s16(addRow + i));
+                v1 = vaddq_s16(v1, vld1q_s16(addRow + i + 8));
+                v2 = vaddq_s16(v2, vld1q_s16(addRow + i + 16));
+                v3 = vaddq_s16(v3, vld1q_s16(addRow + i + 24));
+                v0 = vsubq_s16(v0, vld1q_s16(subRow + i));
+                v1 = vsubq_s16(v1, vld1q_s16(subRow + i + 8));
+                v2 = vsubq_s16(v2, vld1q_s16(subRow + i + 16));
+                v3 = vsubq_s16(v3, vld1q_s16(subRow + i + 24));
+                vst1q_s16(child + i, v0);
+                vst1q_s16(child + i + 8, v1);
+                vst1q_s16(child + i + 16, v2);
+                vst1q_s16(child + i + 24, v3);
             }
         }
         void addSubSub(const int16_t* parent, int16_t* child, const int16_t* addRow, const int16_t* subRow1, const int16_t* subRow2){
-            for(int i = 0; i < H; i += 8){
-                int16x8_t v = vld1q_s16(parent + i);
-                v = vaddq_s16(v, vld1q_s16(addRow + i));
-                v = vsubq_s16(v, vld1q_s16(subRow1 + i));
-                v = vsubq_s16(v, vld1q_s16(subRow2 + i));
-                vst1q_s16(child + i, v);
+            for(int i = 0; i < H; i += 32){
+                int16x8_t v0 = vld1q_s16(parent + i);
+                int16x8_t v1 = vld1q_s16(parent + i + 8);
+                int16x8_t v2 = vld1q_s16(parent + i + 16);
+                int16x8_t v3 = vld1q_s16(parent + i + 24);
+                v0 = vaddq_s16(v0, vld1q_s16(addRow + i));
+                v1 = vaddq_s16(v1, vld1q_s16(addRow + i + 8));
+                v2 = vaddq_s16(v2, vld1q_s16(addRow + i + 16));
+                v3 = vaddq_s16(v3, vld1q_s16(addRow + i + 24));
+                v0 = vsubq_s16(v0, vld1q_s16(subRow1 + i));
+                v1 = vsubq_s16(v1, vld1q_s16(subRow1 + i + 8));
+                v2 = vsubq_s16(v2, vld1q_s16(subRow1 + i + 16));
+                v3 = vsubq_s16(v3, vld1q_s16(subRow1 + i + 24));
+                v0 = vsubq_s16(v0, vld1q_s16(subRow2 + i));
+                v1 = vsubq_s16(v1, vld1q_s16(subRow2 + i + 8));
+                v2 = vsubq_s16(v2, vld1q_s16(subRow2 + i + 16));
+                v3 = vsubq_s16(v3, vld1q_s16(subRow2 + i + 24));
+                vst1q_s16(child + i, v0);
+                vst1q_s16(child + i + 8, v1);
+                vst1q_s16(child + i + 16, v2);
+                vst1q_s16(child + i + 24, v3);
             }
         }
         void addAddSubSub(const int16_t* parent, int16_t* child, const int16_t* addRow1, const int16_t* addRow2, const int16_t* subRow1, const int16_t* subRow2){
-            for(int i = 0; i < H; i += 8){
-                int16x8_t v = vld1q_s16(parent + i);
-                v = vaddq_s16(v, vld1q_s16(addRow1 + i));
-                v = vaddq_s16(v, vld1q_s16(addRow2 + i));
-                v = vsubq_s16(v, vld1q_s16(subRow1 + i));
-                v = vsubq_s16(v, vld1q_s16(subRow2 + i));
-                vst1q_s16(child + i, v);
+            for(int i = 0; i < H; i += 32){
+                int16x8_t v0 = vld1q_s16(parent + i);
+                int16x8_t v1 = vld1q_s16(parent + i + 8);
+                int16x8_t v2 = vld1q_s16(parent + i + 16);
+                int16x8_t v3 = vld1q_s16(parent + i + 24);
+                v0 = vaddq_s16(v0, vld1q_s16(addRow1 + i));
+                v1 = vaddq_s16(v1, vld1q_s16(addRow1 + i + 8));
+                v2 = vaddq_s16(v2, vld1q_s16(addRow1 + i + 16));
+                v3 = vaddq_s16(v3, vld1q_s16(addRow1 + i + 24));
+                v0 = vaddq_s16(v0, vld1q_s16(addRow2 + i));
+                v1 = vaddq_s16(v1, vld1q_s16(addRow2 + i + 8));
+                v2 = vaddq_s16(v2, vld1q_s16(addRow2 + i + 16));
+                v3 = vaddq_s16(v3, vld1q_s16(addRow2 + i + 24));
+                v0 = vsubq_s16(v0, vld1q_s16(subRow1 + i));
+                v1 = vsubq_s16(v1, vld1q_s16(subRow1 + i + 8));
+                v2 = vsubq_s16(v2, vld1q_s16(subRow1 + i + 16));
+                v3 = vsubq_s16(v3, vld1q_s16(subRow1 + i + 24));
+                v0 = vsubq_s16(v0, vld1q_s16(subRow2 + i));
+                v1 = vsubq_s16(v1, vld1q_s16(subRow2 + i + 8));
+                v2 = vsubq_s16(v2, vld1q_s16(subRow2 + i + 16));
+                v3 = vsubq_s16(v3, vld1q_s16(subRow2 + i + 24));
+                vst1q_s16(child + i, v0);
+                vst1q_s16(child + i + 8, v1);
+                vst1q_s16(child + i + 16, v2);
+                vst1q_s16(child + i + 24, v3);
             }
         }
         int64_t screluDot(const int16_t* acc, const int16_t* weights){
             const int16x8_t zeros = vdupq_n_s16(0);
             const int16x8_t qa = vdupq_n_s16(QA);
             int32x4_t s0 = vdupq_n_s32(0), s1 = s0, s2 = s0, s3 = s0;
-            for(int i = 0; i < H; i += 16){
+            int32x4_t s4 = s0, s5 = s0, s6 = s0, s7 = s0;
+            for(int i = 0; i < H; i += 32){
                 int16x8_t a = vminq_s16(vmaxq_s16(vld1q_s16(acc + i), zeros), qa);
                 int16x8_t b = vminq_s16(vmaxq_s16(vld1q_s16(acc + i + 8), zeros), qa);
+                int16x8_t c = vminq_s16(vmaxq_s16(vld1q_s16(acc + i + 16), zeros), qa);
+                int16x8_t d = vminq_s16(vmaxq_s16(vld1q_s16(acc + i + 24), zeros), qa);
                 int16x8_t aw = vmulq_s16(vld1q_s16(weights + i), a);
                 int16x8_t bw = vmulq_s16(vld1q_s16(weights + i + 8), b);
+                int16x8_t cw = vmulq_s16(vld1q_s16(weights + i + 16), c);
+                int16x8_t dw = vmulq_s16(vld1q_s16(weights + i + 24), d);
                 s0 = vmlal_s16(s0, vget_low_s16(aw), vget_low_s16(a));
                 s1 = vmlal_high_s16(s1, aw, a);
                 s2 = vmlal_s16(s2, vget_low_s16(bw), vget_low_s16(b));
                 s3 = vmlal_high_s16(s3, bw, b);
+                s4 = vmlal_s16(s4, vget_low_s16(cw), vget_low_s16(c));
+                s5 = vmlal_high_s16(s5, cw, c);
+                s6 = vmlal_s16(s6, vget_low_s16(dw), vget_low_s16(d));
+                s7 = vmlal_high_s16(s7, dw, d);
             }
-            return vaddlvq_s32(s0) + vaddlvq_s32(s1) + vaddlvq_s32(s2) + vaddlvq_s32(s3);
+            return vaddlvq_s32(s0) + vaddlvq_s32(s1) + vaddlvq_s32(s2) + vaddlvq_s32(s3)
+                    + vaddlvq_s32(s4) + vaddlvq_s32(s5) + vaddlvq_s32(s6) + vaddlvq_s32(s7);
         }
     #endif
     #if defined(NNUE_SIMD)
