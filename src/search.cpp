@@ -307,8 +307,8 @@ constexpr int INF  = 1'000'000;
         Move best = tt.move;
 
         countNode();
-
-        if(ttMove == Move{} && depth >= 4) depth--;
+        
+        if(((cutNode && depth >= 6) || (pvNode && depth >= 4)) && ttMove == Move{} ) depth--;
         int cut;
         if(!pvNode && !excluding && ply > 0 && ttCutoff(tt, depth, alpha, beta, cut))
             return cut;
