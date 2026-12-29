@@ -1,8 +1,14 @@
 #pragma once
 #include "bitboard.h"
 
+
+
+constexpr int TT_WAYS = 3;
+
 struct alignas(32) TTCluster {
-    TTData entries[2];
+    std::atomic<uint64_t> data[TT_WAYS];
+    std::atomic<uint16_t> key[TT_WAYS];
+    uint16_t pad;
 };
 static_assert(sizeof(TTCluster) == 32);
 
@@ -29,7 +35,7 @@ class TranspositionTable{
     private:
         const TTCluster& cluster(uint64_t hash) const {return table[hash & (count - 1)]; };
         TTCluster& cluster(uint64_t hash) {return table[hash & (count - 1)]; }
-        // const TTData& slot(uint64_t hash) const 
+        
         uint8_t age = 0;
         
 };

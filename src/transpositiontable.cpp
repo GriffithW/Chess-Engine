@@ -4,6 +4,7 @@
 #include <cstring>
 #include <thread>
 #include <new>
+#include <climits>
 
 static constexpr std::align_val_t TT_ALIGN{64};
 
@@ -86,51 +87,56 @@ static uint8_t ageOf(uint64_t d) { return (d >> ttLayout::AGE_SHIFT) & 63; }
 static Bound boundOf(uint64_t d) { return Bound((d >> ttLayout::BOUND_SHIFT) & 3); }
 
 
-
+static inline uint16_t keyOf(uint64_t hash) { return uint16_t (hash >> 48);}
 void TranspositionTable::push(TTEntry entry, uint64_t hash) {
     TTCluster& c = cluster(hash);
-    
+    const uint16_t k = keyOf(hash);
+
     auto worth = [&](uint64_t d){
         int relAge = (age - ageOf(d)) & 63;
         return depthOf(d) - 8 * relAge;
     };
-    TTData* target = nullptr;
-    for(auto& d : c.entries){
-        uint64_t oldData = d.data.load(std::memory_order_relaxed);
-        uint64_t oldKey = d.key.load(std::memory_order_relaxed) ^ oldData;
+
+    int target = -1;
+    for(int i = 0; i < TT_WAYS; ++i){
+        uint64_t oldData = c.data[i].load(std::memory_order_relaxed);
         
-        if (oldKey == hash ){
-            TTEntry old = unpackData(oldKey, oldData);
+        if (oldData != 0 && c.key[i].load(std::memory_order_relaxed) == k){
+            TTEntry old = unpackData(hash, oldData);
             if(!(entry.depth >= old.depth - 3 || entry.bound == EXACT))
                 return;
 
             if(entry.best == Move{}) entry.best = old.best;
             if(entry.eval == NO_EVAL) entry.eval = old.eval;
-            target = &d;
+            target = i;
             break;
         }
     }
 
-    if(!target){
-        uint64_t d0 = c.entries[0].data.load(std::memory_order_relaxed);
-        uint64_t d1 = c.entries[1].data.load(std::memory_order_relaxed);
-        target = worth(d0) <= worth(d1) ? &c.entries[0] : &c.entries[1];
+    if(target < 0){
+        int best = INT_MAX;
+        for(int i = 0; i < TT_WAYS; ++i){
+            uint64_t d = c.data[i].load(std::memory_order_relaxed);
+            if(d == 0) {target = i; break; }
+            int w = worth(d);
+            if(w < best) { best = w; target = i; }
+        }
     }
-    uint64_t data = packData(entry, age);
-    target->key.store(hash ^ data, std::memory_order_relaxed);
-    target->data.store(data, std::memory_order_relaxed);
+    
+    c.key[target].store(k, std::memory_order_relaxed);
+    c.data[target].store(packData(entry, age), std::memory_order_relaxed);
 }
 
 TTProbe TranspositionTable::probeTT(uint64_t hash, int ply) const{
     const TTCluster& c = cluster(hash);    
-    for(const TTData& s : c.entries){ 
-        uint64_t data = s.data.load(std::memory_order_relaxed);
-        uint64_t key = s.key.load(std::memory_order_relaxed);
-        if(hash == (key ^ data)){ 
-            const auto& e = unpackData(key ^ data, data);
-            if(e.bound == NONE) return {false, Move{}, NO_SCORE, e.eval, NO_DEPTH, NONE};
-            return {true, e.best, scoreFromTT(e.score, ply), e.eval, e.depth, e.bound};
-        }
+    const  uint16_t k = keyOf(hash);
+    for(int i = 0; i < TT_WAYS; ++i){ 
+        if(c.key[i].load(std::memory_order_relaxed) != k) continue;
+        uint64_t data = c.data[i].load(std::memory_order_relaxed);
+        if(data == 0) continue;
+        const auto e = unpackData(hash, data);
+        if(e.bound == NONE) return {false, Move{}, NO_SCORE, e.eval, NO_DEPTH, NONE};
+        return {true, e.best, scoreFromTT(e.score, ply), e.eval, e.depth, e.bound};       
     }
     return {};
 }
@@ -154,12 +160,12 @@ TTProbe TranspositionTable::probeTT(uint64_t hash, int ply) const{
 
     int TranspositionTable::hashfull() const {
         int used = 0;
-        for(uint64_t c = 0; c < 500 && c < count; c++){
-            for(const TTData& e : table[c].entries){
-                uint64_t d = e.data.load(std::memory_order_relaxed);
+        for(uint64_t c = 0; c < 334 && c < count; c++){
+            for(int i = 0; i < TT_WAYS; ++i){
+                uint64_t d = table[c].data[i].load(std::memory_order_relaxed);
                 if(d != 0 && ageOf(d) == age)
                     used++;
             }
         }
-        return used;
+        return std::min(used, 1000);
     }

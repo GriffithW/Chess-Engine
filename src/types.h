@@ -48,10 +48,7 @@ struct TTEntry {
             Bound bound;
         };
         
-struct TTData{
-    std::atomic<uint64_t> key;
-    std::atomic<uint64_t> data;    
-};
+
 
 struct StackEntry {
         int piece = -1;
