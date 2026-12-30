@@ -55,7 +55,7 @@ namespace search {
         X(lmrHistDiv, "LmrHistDiv", 8192,  4096,  16384) \
         X(lmrCaptBase, "LmrCaptBase", 20, 0, 150) \
         X(lmrCaptDiv, "LmrCaptDiv", 335, 150, 500) \
-        X(lmrTtPv, "LmrTtPv", 0, 0, 4096) \
+        X(lmrTtPv, "LmrTtPv", 1024, 0, 4096) \
         X(lmrCaptHistDiv, "LmrCaptHistDiv", 8192, 2048, 32768) \
         X(lmrCut, "LmrCut", 1024,  0,  4096) \
         X(deeperMargin, "DeeperMargin", 50, 0, 200) \
