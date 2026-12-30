@@ -58,6 +58,7 @@ namespace search {
         X(lmrTtPv, "LmrTtPv", 0, 0, 4096) \
         X(lmrCaptHistDiv, "LmrCaptHistDiv", 8192, 2048, 32768) \
         X(lmrCut, "LmrCut", 1024,  0,  4096) \
+        X(deeperMargin, "DeeperMargin", 50, 0, 200) \
         X(rfpImproving, "RfpImproving", 90,  0,  160) \
         X(nmpDepthDiv, "NmpDepthDiv", 3,  2,  6) \
         X(nmpEvalDiv, "NmpEvalDiv", 200,  100,  400) \
@@ -88,7 +89,7 @@ namespace search {
         bool useExtensions = true;
         bool useHistoryPruning = true;
         bool useCaptureLMR = false;
-        bool useRfpTtPv = true;
+        bool useRfpTtPv = false;
         bool useExtTtPv = false;
     };
     inline SearchParams params;
