@@ -78,7 +78,7 @@ namespace search {
         X(corrWeightMax, "CorrWeightMax", 16,  8,  32) \
         X(corrPawnWeight, "CorrPawnWeight", 100, 10, 200) \
         X(corrNonPawnWeight, "CorrNonPawnWeight", 0, 0, 200) \
-        X(corrContWeight, "CorrContWeight", 50, 0, 200) \
+        X(corrContWeight, "CorrContWeight", 0, 0, 200) \
         X(aspGrowth, "AspGrowth", 200,  130,  300) 
 
     struct SearchParams {
@@ -90,7 +90,7 @@ namespace search {
         bool useExtensions = true;
         bool useHistoryPruning = true;
         bool useCaptureLMR = false;
-        bool useRfpTtPv = false;
+        bool useRfpTtPv = true;
         bool useExtTtPv = false;
     };
     inline SearchParams params;
