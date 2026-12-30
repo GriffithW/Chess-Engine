@@ -3,17 +3,18 @@
 #include <algorithm>
 #include <cstring>
     
-    int History::correctEval(int rawEval){
+    int History::correctEval(int rawEval, int piece, int to){
         int c = (board.sideToMove() == WHITE) ? 0 : 1;
         const auto& P = search::params;
         int pawn = corrHist[c][board.pawnKey() & (CORR_SIZE - 1)];
         int np = nonPawnCorrHist[c][0][board.nonPawnKey(WHITE) & (CORR_SIZE - 1)]
                + nonPawnCorrHist[c][1][board.nonPawnKey(BLACK) & (CORR_SIZE - 1)];
-        int corr = pawn * P.corrPawnWeight + np * P.corrNonPawnWeight;
+        int cont = piece >= 0 ? contCorrHist[piece][to] : 0;
+        int corr = pawn * P.corrPawnWeight + np * P.corrNonPawnWeight + cont * P.corrContWeight;
         return std::clamp(rawEval + corr / (CORR_GRAIN * 100), -TB_WIN_SCORE + 1, TB_WIN_SCORE - 1);
     }
     
-    void History::updateCorrection(int depth, int bestScore, int rawEval){
+    void History::updateCorrection(int depth, int bestScore, int rawEval, int piece, int to){
         int c = (board.sideToMove() == WHITE) ? 0 : 1;
         int diff = (bestScore - rawEval) * CORR_GRAIN;
         int weight = std::min(depth + 1, search::params.corrWeightMax);
@@ -25,6 +26,7 @@
         update(corrHist[c][board.pawnKey() & (CORR_SIZE - 1)]);
         update(nonPawnCorrHist[c][0][board.nonPawnKey(WHITE) & (CORR_SIZE - 1)]);
         update(nonPawnCorrHist[c][1][board.nonPawnKey(BLACK) & (CORR_SIZE - 1)]);
+        if(piece >= 0) update(contCorrHist[piece][to]);
     }
 
     int History::getCaptHist(int piece, int color, int to, int victim) const {
@@ -82,4 +84,5 @@
         std::memset(history,  0, sizeof(history));
         std::memset(corrHist, 0, sizeof(corrHist));
         std::memset(nonPawnCorrHist, 0, sizeof(nonPawnCorrHist));
+        std::memset(contCorrHist, 0, sizeof(contCorrHist));
     }

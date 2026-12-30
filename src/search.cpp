@@ -205,13 +205,14 @@ constexpr int INF  = 1'000'000;
         int cut;
         if(ply > 0 && ttCutoff(tt, 0, alpha, beta, cut))
             return cut;
-       
+        
+        StackEntry* ss = &info.stack[ply + 2];
         int raw = NO_EVAL;
         int standpat;
         int bestScore = -INF;
         if(!inCheck){
             raw = (tt.eval != NO_EVAL) ? tt.eval : board.nnueEval();
-            standpat = hist.correctEval(raw);
+            standpat = hist.correctEval(raw, (ss - 1)->piece, (ss - 1)->to);
             if(isValidTTEval(tt, standpat))
                 standpat = tt.score;
 
@@ -243,6 +244,9 @@ constexpr int INF  = 1'000'000;
             if(!board.isLegal(m))
                 continue;    
 
+            ss->piece = pieceIndex(board.sideToMove(), board.pieceAt(m.from));
+            ss->to = m.to;
+            
             board.makeMove(m);
             table->prefetch(board.hashKey());
             
@@ -329,7 +333,7 @@ constexpr int INF  = 1'000'000;
         if(!inCheck)
             rawEval = (tt.eval != NO_EVAL) ? tt.eval : board.nnueEval();
 
-        int staticEval = inCheck ? NO_EVAL : hist.correctEval(rawEval);
+        int staticEval = inCheck ? NO_EVAL : hist.correctEval(rawEval, (ss - 1)->piece, (ss - 1)->to);
         ss->staticEval = staticEval;
 
         int eval = staticEval;
@@ -529,7 +533,7 @@ constexpr int INF  = 1'000'000;
                 }
 
                 if(!excluding && !inCheck && quiet && score > staticEval && std::abs(score) < MATE - 1000)
-                    hist.updateCorrection(depth, score, rawEval);
+                    hist.updateCorrection(depth, score, rawEval, (ss - 1)->piece, (ss - 1)->to);
 
                 if(!excluding)
                     storeTT(board.hashKey(), m, score, (inCheck ? NO_EVAL : rawEval), ply, depth, LOWER, ttPv);
@@ -565,7 +569,7 @@ constexpr int INF  = 1'000'000;
         bool bestQuiet = !(best.flag & CAPTURE) && !(best.flag & PROMOTION);
         if(!excluding && !inCheck && std::abs(bestScore) < MATE - 1000){
             if(bestScore > oldAlpha ? bestQuiet : (bestScore < staticEval)){
-                hist.updateCorrection(depth, bestScore, rawEval);
+                hist.updateCorrection(depth, bestScore, rawEval, (ss - 1)->piece, (ss - 1)->to);
             }
         }
         Bound bound = bestScore > oldAlpha ? EXACT : UPPER;
