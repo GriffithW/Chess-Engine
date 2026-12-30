@@ -18,7 +18,8 @@ Move MovePicker::next(){
         switch(stage){
             case TT:
                 stage = GEN_NOISY;
-                if(!(ttMove == Move{}) && board.isPsuedoLegal(ttMove))
+                if(!(ttMove == Move{}) && board.isPsuedoLegal(ttMove)
+                    && (!qs || !skip || isNoisy(ttMove)))
                     return ttMove;
                 [[fallthrough]];
 

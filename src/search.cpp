@@ -56,15 +56,6 @@ constexpr int INF  = 1'000'000;
         return s;
     }
 
-    void Searcher::pickMoveQ(MoveList& moves, int scores[], int start){
-        int best = start;
-        for(int i = start; i < moves.count; ++i){
-            if(scores[i] > scores[best]) best = i;
-        }
-        std::swap(moves[start], moves[best]);
-        std::swap(scores[start], scores[best]);
-    }
-
     bool Searcher::isQuiet(Move m) const{
         return !(m.flag & CAPTURE) && !(m.flag & PROMOTION);
     }
@@ -189,7 +180,6 @@ constexpr int INF  = 1'000'000;
 
     int Searcher::quiescence(int alpha, int beta, int ply){
         if (shouldAbort()) return 0;
-
         countNode();
         bool inCheck = board.inCheck();
 
@@ -221,21 +211,12 @@ constexpr int INF  = 1'000'000;
                 alpha = standpat;
             
         }
-        MoveList moves;
-        movegen::generateMoves(board, moves, inCheck ? ALL_MOVES : NOISY);
-
+        MovePicker picker(board, ttMove, Move{}, Move{},  ply, info, hist, true);
+        if(!inCheck) picker.skipQuiets();
 
         int legal = 0;
-        int scores[256];
-        for(int i = 0; i < moves.count; ++i){
-            scores[i] = moves[i] == ttMove ? 1'000'000 : hist.noisyScore(moves[i]);
-        }
-
-        for(int i = 0; i < moves.count; ++i){
-            pickMoveQ(moves, scores, i);
-            Move m = moves[i];
-            if(!inCheck && (m.flag & PROMOTION) && m.promotion != QUEEN) continue;
-            if(!inCheck && !board.seeGE(m, -P.qsSeeMargin)) continue;
+        Move m;
+        while(!((m = picker.next()) == Move{})){
 
             int victim = m.flag & EN_PASSANT ? PAWN : board.pieceAt(m.to);
             if(!inCheck && (m.flag & CAPTURE) &&  !(m.flag & PROMOTION) && standpat + PIECE_VALUES[victim] + P.deltaMargin < alpha)
