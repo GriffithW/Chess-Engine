@@ -88,6 +88,8 @@ static Bound boundOf(uint64_t d) { return Bound((d >> ttLayout::BOUND_SHIFT) & 3
 
 
 static inline uint16_t keyOf(uint64_t hash) { return uint16_t (hash >> 48);}
+
+
 void TranspositionTable::push(TTEntry entry, uint64_t hash) {
     TTCluster& c = cluster(hash);
     const uint16_t k = keyOf(hash);
@@ -103,8 +105,14 @@ void TranspositionTable::push(TTEntry entry, uint64_t hash) {
         
         if (oldData != 0 && c.key[i].load(std::memory_order_relaxed) == k){
             TTEntry old = unpackData(hash, oldData);
-            if(!(entry.depth >= old.depth - 3 || entry.bound == EXACT))
+            if(!(entry.depth >= old.depth - 3 || entry.bound == EXACT)){
+                if(ageOf(oldData) != age){
+                    constexpr uint64_t AGE_MASK = uint64_t(63) << ttLayout::AGE_SHIFT;
+                    uint64_t refreshed = (oldData & ~AGE_MASK) | (uint64_t(age) << ttLayout::AGE_SHIFT);
+                    c.data[i].store(refreshed, std::memory_order_relaxed);
+                }
                 return;
+            }
 
             if(entry.best == Move{}) entry.best = old.best;
             if(entry.eval == NO_EVAL) entry.eval = old.eval;

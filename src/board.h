@@ -13,12 +13,14 @@ struct UndoInfo {
     int halfmoveClock;
     uint64_t hash;
     uint64_t pawnHash;
+    Bitboard checkers;
     bool operator==(const UndoInfo&) const = default;
 };
 
 struct NullUndo {
     int epSquare;
     int halfmoveClock;
+    Bitboard checkers;
 };
 
 class Board { 
@@ -43,6 +45,8 @@ public:
     bool hasNonPawnMaterial(int color) const {return occupiedColor(color) & ~(getPieceType(PAWN, color) 
                                                                           | getPieceType(KING, color));}
     bool isCheck(int color) const;
+    bool inCheck() const;
+    bool isLegal(Move m) const;
 
     void setEnPassant(int pos){epSquare = pos;}
 
@@ -94,6 +98,7 @@ private:
     std::vector<nnue::AccEntry> accStack;
     int accTop = 0;
     bool updateNNUE = true;
+    Bitboard checkers;
 
     uint64_t hash = 0;
     int pieceOn[64]{};

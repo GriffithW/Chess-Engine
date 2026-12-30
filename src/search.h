@@ -17,6 +17,7 @@ struct SharedState {
     TranspositionTable table;
     std::vector<NodeCounter> nodes;
     std::atomic<bool> pondering{false};
+    bool stopped() const { return stop.load(std::memory_order_relaxed); }
     uint64_t totalNodes() const {
         uint64_t sum = 0;
         for(const auto& c : nodes)
@@ -117,7 +118,6 @@ class Searcher {
         void countNode();
         std::string pvString() const;
         void printInfo(int depth, int score);
-        void checkTime();
         void pickMoveQ(MoveList& moves, int scores[], int start);
         bool shouldAbort();
         std::string scoreToUci(int score);
@@ -126,8 +126,6 @@ class Searcher {
         void storeTT(uint64_t key, Move m, int score, int eval, int ply, int depth, Bound b);
         void storeKiller(StackEntry* ss, Move m);
         bool ttCutoff(const TTProbe& tt, int depth, int alpha, int beta, int& out);
-        bool isCapture(Move m) const;
-        TTProbe probeTT(uint64_t key, int ply);
         int quiescence(int alpha, int beta, int ply);
 
         int aspirationSearch(int depth);

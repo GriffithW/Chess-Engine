@@ -246,7 +246,7 @@ bool Board::loadBoardFromFEN(const std::string& fen){
         hash ^= zobrist::EP_KEYS[epSquare % 8];
 
     stm = sidesTurn == "w" ? WHITE : BLACK;
-
+    checkers = attackersTo(getLSB(getPieceType(KING, stm)), occupied()) & bitboards[stm == WHITE ? BLACK : WHITE];
     if(stm == BLACK)
         hash ^= zobrist::SIDE_KEY;
 
@@ -308,11 +308,34 @@ bool Board::isPsuedoLegal(Move m) const {
 
     return m.to == m.from + fwd;
 }
+bool Board::isLegal(Move m) const {
+    
+        int piece = pieceAt(m.from);
+        int us = sideToMove();
+        int them = us == WHITE ? BLACK : WHITE;
+        Bitboard enemies = bitboards[them];
+        Bitboard occ = occupied() ^ intToBitPos(m.from);
+        if(piece == KING){
+            return !(attackersTo(m.to, occ) & enemies);                    
+        }
+        else{          
+            Bitboard captured = 0;
+            if(m.flag & EN_PASSANT)
+                captured = intToBitPos(m.to + (us == WHITE ? 8 : -8));
+            else if(m.flag & CAPTURE)
+                captured = intToBitPos(m.to);
 
+            occ = (occ & ~captured) | intToBitPos(m.to);
+            if(attackersTo(getLSB(getPieceType(KING, us)), occ) & enemies & ~captured)
+                return false;  
+        }
+        return true;
+}
 
 
 NullUndo Board::makeNullMove(){
-    NullUndo undo{ epSquare, halfmoveClock };
+    checkers = 0;
+    NullUndo undo{ epSquare, halfmoveClock, checkers };
     hashHistory.push_back(hash);
     stm = stm == WHITE ? BLACK : WHITE; hash ^= zobrist::SIDE_KEY; 
     if(epSquare != -1){ hash ^= zobrist::EP_KEYS[epSquare % 8]; epSquare = -1; }
@@ -324,6 +347,7 @@ void Board::unmakeNullMove(const NullUndo& undo){
     stm = (stm == WHITE) ? BLACK : WHITE;
     epSquare = undo.epSquare;
     halfmoveClock = undo.halfmoveClock;
+    checkers = undo.checkers;
     hash = hashHistory.back();
     hashHistory.pop_back();
 }
@@ -403,6 +427,7 @@ bool Board::isCheck(int color) const {
     int ksq = getLSB(getPieceType(KING, color));
     return attackersTo(ksq, occupied()) & occupiedColor(them);
 }
+bool Board::inCheck() const {return checkers != 0;}
 bool Board::epCapturable(int sq, int by) const {
     int pushed = by == BLACK ? sq - 8 : sq + 8;      // where the double-pushed pawn landed
     Bitboard p = 1ULL << pushed;
@@ -416,6 +441,7 @@ void Board::copyFrom(const Board& b){
     accTop = 0;
     updateNNUE = b.updateNNUE;
     hash = b.hash;
+    checkers = b.checkers;
     std::memcpy(pieceOn, b.pieceOn, sizeof(pieceOn));
     std::memcpy(bitboards, b.bitboards, sizeof(bitboards));
     castling = b.castling;
@@ -444,7 +470,7 @@ void Board::makeMove(Move move){
     bool mirroredBefore = nnue::mirrorOf(*this, stm);
     hashHistory.push_back(hash);
     int piece = pieceAt(move.from);
-    UndoInfo info = {-1, castling, epSquare, halfmoveClock, hash, pawnHash};
+    UndoInfo info = {-1, castling, epSquare, halfmoveClock, hash, pawnHash, checkers};
 
     if(epSquare != -1) hash ^= zobrist::EP_KEYS[epSquare % 8];
 
@@ -488,7 +514,8 @@ void Board::makeMove(Move move){
     fullmoveNumber = stm == BLACK ? fullmoveNumber + 1 : fullmoveNumber;
     hash ^= zobrist::SIDE_KEY;
     stm = them;
-    
+    checkers = attackersTo(getLSB(getPieceType(KING, them)), occupied()) & bitboards[us];
+
     if(piece == KING && (nnue::bucketOf(*this, us) != bucketBefore || nnue::mirrorOf(*this, us) != mirroredBefore)){
         accStack[accTop].needsRefresh[pIdx(us)] = true;
     }
@@ -538,6 +565,7 @@ void Board::unmakeMove(Move move){
     hash = info.hash;
     pawnHash = info.pawnHash;
     updateNNUE = true;
+    checkers = info.checkers;
 }
 
 

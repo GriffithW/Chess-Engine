@@ -124,22 +124,15 @@ constexpr int INF  = 1'000'000;
                   << " hashfull " << table->hashfull()
                   << " pv " << pvString() << std::endl;
     }
-    // int Searcher::qsearchScore(const Board& board){
-    //     static SearchInfo info;
-    //     info.nodes = 0;
-    //     info.stopped = false;
-    //     info.timeLimitMs = 0;
-    //     static TranspositionTable tt;
-    //     if(tt.empty()) tt.resize(1);
-    //     return quiescence(-INF, INF, 0);
-    // }
+
     bool Searcher::shouldAbort(){
         uint64_t n = shared.nodes[id].n.load(std::memory_order_relaxed);
         if(shared.limits.hardNodes && n >= shared.limits.hardNodes) shared.stop = true;
         if(!shared.pondering && id == 0 && (n & 2047) == 0 && info.canStop && timemanager.hardLimitReached())
             shared.stop = true;
-        return shared.stop.load(std::memory_order_relaxed);
+        return shared.stopped();
     }
+
     void Searcher::setPosition(const Board& root){
         info.bestMove = Move{}; info.rootScore = 0;
         lastScore = 0;
@@ -174,7 +167,7 @@ constexpr int INF  = 1'000'000;
         int s = negamax(singularDepth, singularBeta - 1, singularBeta, ply, cutNode);
         ss->excluded = Move{};
 
-        if(shared.stop.load(std::memory_order_relaxed)) return r;
+        if(shared.stopped()) return r;
 
         if(s < singularBeta){
             r.extension = 1;
@@ -183,7 +176,7 @@ constexpr int INF  = 1'000'000;
                 ss->excluded = tt.move;
                 int s2 = negamax(singularDepth, db - 1, db, ply, cutNode);
                 ss->excluded = Move{};
-                if(shared.stop.load(std::memory_order_relaxed)) return r;
+                if(shared.stopped()) return r;
                 if(s2 < db) r.extension = 2;
             }
         }
@@ -192,15 +185,16 @@ constexpr int INF  = 1'000'000;
         else if(cutNode) r.extension = -2;
         return r;
     }
+
+
     int Searcher::quiescence(int alpha, int beta, int ply){
         if (shouldAbort()) return 0;
 
         countNode();
-        bool inCheck = board.isCheck(board.sideToMove());
-
+        bool inCheck = board.inCheck();
 
         int oldAlpha = alpha;
-
+        const auto& P = search::params;
         const TTProbe tt = table->probeTT(board.hashKey(), ply);
         Move ttMove = tt.move;
         Move best = tt.move;
@@ -240,26 +234,23 @@ constexpr int INF  = 1'000'000;
         for(int i = 0; i < moves.count; ++i){
             pickMoveQ(moves, scores, i);
             Move m = moves[i];
-
             if(!inCheck && (m.flag & PROMOTION) && m.promotion != QUEEN) continue;
-            if(!inCheck && !board.seeGE(m, -search::params.qsSeeMargin)) continue;
+            if(!inCheck && !board.seeGE(m, -P.qsSeeMargin)) continue;
 
             int victim = m.flag & EN_PASSANT ? PAWN : board.pieceAt(m.to);
-            if(!inCheck && (m.flag & CAPTURE) &&  !(m.flag & PROMOTION) && standpat + PIECE_VALUES[victim] + search::params.deltaMargin < alpha)
+            if(!inCheck && (m.flag & CAPTURE) &&  !(m.flag & PROMOTION) && standpat + PIECE_VALUES[victim] + P.deltaMargin < alpha)
                 continue;
-            int mover = board.sideToMove();
+            if(!board.isLegal(m))
+                continue;
             board.makeMove(m);
             table->prefetch(board.hashKey());
-            if(board.isCheck(mover)){
-                board.unmakeMove(m);
-                continue;
-            }
+            
 
             legal++;
             int score = -quiescence(-beta, -alpha, ply + 1);
             board.unmakeMove(m);
 
-            if(shared.stop.load(std::memory_order_relaxed))
+            if(shared.stopped())
                 return 0;
 
             if(score >= beta){
@@ -289,14 +280,14 @@ constexpr int INF  = 1'000'000;
         if(ply > 0 && (board.isRepetition() || board.isFiftyMoves())) return 0;
         if(ply >= MAX_PLY - 1) return board.nnueEval();
 
-
+        const auto& P = search::params;
 
         StackEntry* ss = &info.stack[ply + 2];
 
         bool pvNode = beta - alpha > 1;
         bool excluding = !(ss->excluded == Move{});
 
-        bool inCheck = board.isCheck(board.sideToMove());
+        bool inCheck = board.inCheck();
         
         //check extension
         depth = inCheck ? depth + 1 : depth;
@@ -353,7 +344,7 @@ constexpr int INF  = 1'000'000;
        
 
         //razoring
-        if(search::params.useRazoring && !inCheck && !excluding && ply > 0 && !pvNode && depth <= 3 && std::abs(alpha) < MATE - 1000 && eval + search::params.razorMargin * depth < alpha){
+        if(P.useRazoring && !inCheck && !excluding && ply > 0 && !pvNode && depth <= 3 && std::abs(alpha) < MATE - 1000 && eval + P.razorMargin * depth < alpha){
             int qs = quiescence(alpha, beta, ply);
             if(qs <= alpha)
                 return qs;
@@ -367,7 +358,7 @@ constexpr int INF  = 1'000'000;
         //reverse futility pruning
         
         if(!excluding && !pvNode && ply > 0 && depth <= 8 && !inCheck && std::abs(beta) < MATE - 1000 
-            && eval - search::params.rfpMargin * depth + search::params.rfpImproving * improving >= beta){
+            && eval - P.rfpMargin * depth + P.rfpImproving * improving >= beta){
             return beta;
         }
 
@@ -377,7 +368,7 @@ constexpr int INF  = 1'000'000;
         if(!pvNode && !excluding && !(ss - 1)->nullMove && ply > 0 && depth >= 3 && beta < MATE - 1000 
                 && board.hasNonPawnMaterial(us) && !inCheck && eval >= beta){
             (ss + 1)->doubleExt = ss->doubleExt;
-            int R = search::params.nullMoveReduction + depth / search::params.nmpDepthDiv + std::min((eval - beta) / search::params.nmpEvalDiv, search::params.nmpEvalMax);
+            int R = P.nullMoveReduction + depth / P.nmpDepthDiv + std::min((eval - beta) / P.nmpEvalDiv, P.nmpEvalMax);
             ss->piece = -1;
             ss->nullMove = true;
             
@@ -387,7 +378,7 @@ constexpr int INF  = 1'000'000;
             board.unmakeNullMove(undo);
             ss->nullMove = false;
 
-            if(shared.stop.load(std::memory_order_relaxed)) return 0;
+            if(shared.stopped()) return 0;
 
             if(score >= beta) return beta;
         }
@@ -405,8 +396,8 @@ constexpr int INF  = 1'000'000;
         int capturesTried = 0;
         if(depth >= 4 && (pvNode || cutNode) && (ttMove == Move{} || tt.depth < depth - 4)) depth--;
         Move m;
+
         while(!((m = picker.next()) == Move{})){
-            int mover = board.sideToMove();
 
             bool quiet = isQuiet(m);
 
@@ -416,12 +407,12 @@ constexpr int INF  = 1'000'000;
 
 
             //static exchange evaluation pruning
-            int threshhold = quiet ? -search::params.seeQuietMargin * depth : -search::params.seeCaptureMargin * depth * depth;
+            int threshhold = quiet ? -P.seeQuietMargin * depth : -P.seeCaptureMargin * depth * depth;
             if (legal > 0 && ply > 0 && !pvNode && alpha > -MATE + 1000 && depth <= 8 && !inCheck && !board.seeGE(m, threshhold)){
                     continue;
                 }
 
-            bool givesCheck = moveGivesCheck(m);
+            bool givesCheck = quiet && moveGivesCheck(m);
 
             int histScore = quiet ? hist.quietScore(m, ss) : 0;
 
@@ -431,15 +422,15 @@ constexpr int INF  = 1'000'000;
 
                 //late move pruning / futility pruning /history pruning
                 if(ply > 0 && !pvNode && !inCheck && !givesCheck && legal > 1 && alpha > -MATE + 1000){
-                    bool lmp = depth <= 6 && quietMoves > (search::params.lmpBase * 100 + search::params.lmpMult * depth * depth) / (improving ? 100  : search::params.lmpImpDiv);
-                    bool fp = search::params.useFP && depth <= 8 && eval + search::params.fpBase + search::params.fpMult * depth <= alpha;
+                    bool lmp = depth <= 6 && quietMoves > (P.lmpBase * 100 + P.lmpMult * depth * depth) / (improving ? 100  : P.lmpImpDiv);
+                    bool fp = P.useFP && depth <= 8 && eval + P.fpBase + P.fpMult * depth <= alpha;
                     
                     if(lmp || fp ){
                         skipQuiets = true;
                         picker.skipQuiets();
                         continue;
                     }
-                    if(search::params.useHistoryPruning && depth <= 4 && histScore < -search::params.histPruneMargin * depth)
+                    if(P.useHistoryPruning && depth <= 4 && histScore < -P.histPruneMargin * depth)
                         continue;
                 }
             }
@@ -448,7 +439,7 @@ constexpr int INF  = 1'000'000;
             if(m == ttMove && !excluding && ply > 0 && depth >= 8 && tt.hit
                && tt.depth >= depth - 3 && (tt.bound == LOWER || tt.bound == EXACT)){
                 SingularResult se = singularExtension(tt, depth, beta, ply, pvNode, ss, cutNode);
-                if(shared.stop.load(std::memory_order_relaxed)) return 0;
+                if(shared.stopped()) return 0;
                 if(se.cutoff) return beta;
                 extension = se.extension;
             }
@@ -458,16 +449,12 @@ constexpr int INF  = 1'000'000;
             ss->to = m.to;
             uint64_t nodeBefore = shared.nodes[id].n.load(std::memory_order_relaxed);
 
+            if(!board.isLegal(m))
+                continue;
             board.makeMove(m);
             table->prefetch(board.hashKey());
-            if(board.isCheck(mover)){
-                board.unmakeMove(m);
-                continue;
-            }
             
-
             legal++;
-            
 
             int score;
             int newDepth = depth - 1 + extension;
@@ -495,7 +482,7 @@ constexpr int INF  = 1'000'000;
             if(ply == 0)
                 info.rootNodes[m.from][m.to] += shared.nodes[id].n.load(std::memory_order_relaxed) - nodeBefore;
 
-            if (shared.stop.load(std::memory_order_relaxed))
+            if (shared.stopped())
                 return 0;
             
             if(score >= beta){
@@ -509,9 +496,9 @@ constexpr int INF  = 1'000'000;
                 }
 
 
-                int bonus = std::min(search::params.histMult * depth - search::params.histOffset, search::params.histMax);
-                int malus = std::min(search::params.histMalusMult * depth - search::params.histMalusOffset, search::params.histMalusMax);
-                int cBonus = std::min(search::params.captHistMult * depth - search::params.captHistOffset, search::params.captHistMax);
+                int bonus = std::min(P.histMult * depth - P.histOffset, P.histMax);
+                int malus = std::min(P.histMalusMult * depth - P.histMalusOffset, P.histMalusMax);
+                int cBonus = std::min(P.captHistMult * depth - P.captHistOffset, P.captHistMax);
                 if(quiet){
                     if(ply < MAX_PLY) storeKiller(ss, m);
                     hist.updateQuietStats(m, bonus, ss);
@@ -582,7 +569,7 @@ constexpr int INF  = 1'000'000;
             while(true){
                 info.stack[2].doubleExt = 0;
                 score = negamax(depth, alpha, beta, 0, false);
-                if(shared.stop.load(std::memory_order_relaxed)) break;
+                if(shared.stopped()) break;
                 delta = delta * search::params.aspGrowth / 100;
                 if(score <= alpha && alpha > -INF) alpha = delta > 1000 ? -INF : score - delta;
                 else if(score >= beta ) beta = delta > 1000 ? INF : score + delta;
@@ -612,7 +599,7 @@ constexpr int INF  = 1'000'000;
             if(shared.limits.softNodes && shared.nodes[id].n >= shared.limits.softNodes) break;
 
             int score = aspirationSearch(i);
-            if(shared.stop.load(std::memory_order_relaxed)) {
+            if(shared.stopped()) {
                 if(id == 0 && i > 1){ 
                     best = info.bestMove; 
                     if (!shared.limits.silent){
