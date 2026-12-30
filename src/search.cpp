@@ -632,6 +632,10 @@ constexpr int INF  = 1'000'000;
                 if(id == 0 && i > 1){ 
                     best = info.bestMove; 
                     if (!shared.limits.silent){
+                        if(info.pvLength[0] == 0 && !(best == prevBest)){
+                            info.pvTable[0][0] = best;
+                            info.pvLength[0] = 1;
+                        }
                         if (info.pvLength[0] > 0)
                             printInfo(i, info.rootScore);
                     }
