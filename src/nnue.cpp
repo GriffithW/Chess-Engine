@@ -58,32 +58,89 @@ namespace nnue {
         }
     }
     void addSub(const int16_t* parent, int16_t* child, const int16_t* addRow, const int16_t* subRow){
-        for(int i = 0; i < H; i += 16){
-            __m256i v = _mm256_load_si256(reinterpret_cast<const __m256i*>(parent + i));
-            v = _mm256_add_epi16(v, _mm256_load_si256(reinterpret_cast<const __m256i*>(addRow + i)));
-            v = _mm256_sub_epi16(v, _mm256_load_si256(reinterpret_cast<const __m256i*>(subRow + i)));
-            _mm256_store_si256(reinterpret_cast<__m256i*>(child + i), v);
+        for(int i = 0; i < H; i += 64){
+            __m256i v0 = _mm256_load_si256(reinterpret_cast<const __m256i*>(parent + i));
+            __m256i v1 = _mm256_load_si256(reinterpret_cast<const __m256i*>(parent + i + 16));
+            __m256i v2 = _mm256_load_si256(reinterpret_cast<const __m256i*>(parent + i + 32));
+            __m256i v3 = _mm256_load_si256(reinterpret_cast<const __m256i*>(parent + i + 48));
+
+            v0 = _mm256_add_epi16(v0, _mm256_load_si256(reinterpret_cast<const __m256i*>(addRow + i)));
+            v1 = _mm256_add_epi16(v1, _mm256_load_si256(reinterpret_cast<const __m256i*>(addRow + i + 16)));
+            v2 = _mm256_add_epi16(v2, _mm256_load_si256(reinterpret_cast<const __m256i*>(addRow + i + 32)));
+            v3 = _mm256_add_epi16(v3, _mm256_load_si256(reinterpret_cast<const __m256i*>(addRow + i + 48)));
+
+            v0 = _mm256_sub_epi16(v0, _mm256_load_si256(reinterpret_cast<const __m256i*>(subRow + i)));
+            v1 = _mm256_sub_epi16(v1, _mm256_load_si256(reinterpret_cast<const __m256i*>(subRow + i + 16)));
+            v2 = _mm256_sub_epi16(v2, _mm256_load_si256(reinterpret_cast<const __m256i*>(subRow + i + 32)));
+            v3 = _mm256_sub_epi16(v3, _mm256_load_si256(reinterpret_cast<const __m256i*>(subRow + i + 48)));
+
+            _mm256_store_si256(reinterpret_cast<__m256i*>(child + i), v0);
+            _mm256_store_si256(reinterpret_cast<__m256i*>(child + i + 16), v1);
+            _mm256_store_si256(reinterpret_cast<__m256i*>(child + i + 32), v2);
+            _mm256_store_si256(reinterpret_cast<__m256i*>(child + i + 48), v3);
         }
     }
 
     void addSubSub(const int16_t* parent, int16_t* child, const int16_t* addRow, const int16_t* subRow0, const int16_t* subRow1){
-        for(int i = 0; i < H; i += 16){
-            __m256i v = _mm256_load_si256(reinterpret_cast<const __m256i*>(parent + i));
-            v = _mm256_add_epi16(v, _mm256_load_si256(reinterpret_cast<const __m256i*>(addRow + i)));
-            v = _mm256_sub_epi16(v, _mm256_load_si256(reinterpret_cast<const __m256i*>(subRow0 + i)));
-            v = _mm256_sub_epi16(v, _mm256_load_si256(reinterpret_cast<const __m256i*>(subRow1 + i)));
-            _mm256_store_si256(reinterpret_cast<__m256i*>(child + i), v);
+        for(int i = 0; i < H; i += 64){
+            __m256i v0 = _mm256_load_si256(reinterpret_cast<const __m256i*>(parent + i));
+            __m256i v1 = _mm256_load_si256(reinterpret_cast<const __m256i*>(parent + i + 16));
+            __m256i v2 = _mm256_load_si256(reinterpret_cast<const __m256i*>(parent + i + 32));
+            __m256i v3 = _mm256_load_si256(reinterpret_cast<const __m256i*>(parent + i + 48));
+
+            v0 = _mm256_add_epi16(v0, _mm256_load_si256(reinterpret_cast<const __m256i*>(addRow + i)));
+            v1 = _mm256_add_epi16(v1, _mm256_load_si256(reinterpret_cast<const __m256i*>(addRow + i + 16)));
+            v2 = _mm256_add_epi16(v2, _mm256_load_si256(reinterpret_cast<const __m256i*>(addRow + i + 32)));
+            v3 = _mm256_add_epi16(v3, _mm256_load_si256(reinterpret_cast<const __m256i*>(addRow + i + 48)));
+
+            v0 = _mm256_sub_epi16(v0, _mm256_load_si256(reinterpret_cast<const __m256i*>(subRow0 + i)));
+            v1 = _mm256_sub_epi16(v1, _mm256_load_si256(reinterpret_cast<const __m256i*>(subRow0 + i + 16)));
+            v2 = _mm256_sub_epi16(v2, _mm256_load_si256(reinterpret_cast<const __m256i*>(subRow0 + i + 32)));
+            v3 = _mm256_sub_epi16(v3, _mm256_load_si256(reinterpret_cast<const __m256i*>(subRow0 + i + 48)));
+
+            v0 = _mm256_sub_epi16(v0, _mm256_load_si256(reinterpret_cast<const __m256i*>(subRow1 + i)));
+            v1 = _mm256_sub_epi16(v1, _mm256_load_si256(reinterpret_cast<const __m256i*>(subRow1 + i + 16)));
+            v2 = _mm256_sub_epi16(v2, _mm256_load_si256(reinterpret_cast<const __m256i*>(subRow1 + i + 32)));
+            v3 = _mm256_sub_epi16(v3, _mm256_load_si256(reinterpret_cast<const __m256i*>(subRow1 + i + 48)));
+            
+            _mm256_store_si256(reinterpret_cast<__m256i*>(child + i), v0);
+            _mm256_store_si256(reinterpret_cast<__m256i*>(child + i + 16), v1);
+            _mm256_store_si256(reinterpret_cast<__m256i*>(child + i + 32), v2);
+            _mm256_store_si256(reinterpret_cast<__m256i*>(child + i + 48), v3);
         }
     }
 
     void addAddSubSub(const int16_t* parent, int16_t* child, const int16_t* addRow0, const int16_t* addRow1, const int16_t* subRow0, const int16_t* subRow1){
-        for(int i = 0; i < H; i += 16){
-            __m256i v = _mm256_load_si256(reinterpret_cast<const __m256i*>(parent + i));
-            v = _mm256_add_epi16(v, _mm256_load_si256(reinterpret_cast<const __m256i*>(addRow0 + i)));
-            v = _mm256_add_epi16(v, _mm256_load_si256(reinterpret_cast<const __m256i*>(addRow1 + i)));
-            v = _mm256_sub_epi16(v, _mm256_load_si256(reinterpret_cast<const __m256i*>(subRow0 + i)));
-            v = _mm256_sub_epi16(v, _mm256_load_si256(reinterpret_cast<const __m256i*>(subRow1 + i)));
-            _mm256_store_si256(reinterpret_cast<__m256i*>(child + i), v);
+        for(int i = 0; i < H; i += 64){
+            __m256i v0 = _mm256_load_si256(reinterpret_cast<const __m256i*>(parent + i));
+            __m256i v1 = _mm256_load_si256(reinterpret_cast<const __m256i*>(parent + i + 16));
+            __m256i v2 = _mm256_load_si256(reinterpret_cast<const __m256i*>(parent + i + 32));
+            __m256i v3 = _mm256_load_si256(reinterpret_cast<const __m256i*>(parent + i + 48));
+
+            v0 = _mm256_add_epi16(v0, _mm256_load_si256(reinterpret_cast<const __m256i*>(addRow0 + i)));
+            v1 = _mm256_add_epi16(v1, _mm256_load_si256(reinterpret_cast<const __m256i*>(addRow0 + i + 16)));
+            v2 = _mm256_add_epi16(v2, _mm256_load_si256(reinterpret_cast<const __m256i*>(addRow0 + i + 32)));
+            v3 = _mm256_add_epi16(v3, _mm256_load_si256(reinterpret_cast<const __m256i*>(addRow0 + i + 48)));
+
+            v0 = _mm256_add_epi16(v0, _mm256_load_si256(reinterpret_cast<const __m256i*>(addRow1 + i)));
+            v1 = _mm256_add_epi16(v1, _mm256_load_si256(reinterpret_cast<const __m256i*>(addRow1 + i + 16)));
+            v2 = _mm256_add_epi16(v2, _mm256_load_si256(reinterpret_cast<const __m256i*>(addRow1 + i + 32)));
+            v3 = _mm256_add_epi16(v3, _mm256_load_si256(reinterpret_cast<const __m256i*>(addRow1 + i + 48)));
+
+            v0 = _mm256_sub_epi16(v0, _mm256_load_si256(reinterpret_cast<const __m256i*>(subRow0 + i)));
+            v1 = _mm256_sub_epi16(v1, _mm256_load_si256(reinterpret_cast<const __m256i*>(subRow0 + i + 16)));
+            v2 = _mm256_sub_epi16(v2, _mm256_load_si256(reinterpret_cast<const __m256i*>(subRow0 + i + 32)));
+            v3 = _mm256_sub_epi16(v3, _mm256_load_si256(reinterpret_cast<const __m256i*>(subRow0 + i + 48)));
+
+            v0 = _mm256_sub_epi16(v0, _mm256_load_si256(reinterpret_cast<const __m256i*>(subRow1 + i)));
+            v1 = _mm256_sub_epi16(v1, _mm256_load_si256(reinterpret_cast<const __m256i*>(subRow1 + i + 16)));
+            v2 = _mm256_sub_epi16(v2, _mm256_load_si256(reinterpret_cast<const __m256i*>(subRow1 + i + 32)));
+            v3 = _mm256_sub_epi16(v3, _mm256_load_si256(reinterpret_cast<const __m256i*>(subRow1 + i + 48)));
+            
+            _mm256_store_si256(reinterpret_cast<__m256i*>(child + i), v0);
+            _mm256_store_si256(reinterpret_cast<__m256i*>(child + i + 16), v1);
+            _mm256_store_si256(reinterpret_cast<__m256i*>(child + i + 32), v2);
+            _mm256_store_si256(reinterpret_cast<__m256i*>(child + i + 48), v3);
         }
     }
 
@@ -323,6 +380,8 @@ void addAddSubSub(const int16_t* parent, int16_t* child, const int16_t* a0, cons
             stack[j + 1].computed[pi] = true;
         }
     }
+
+
     void refreshFromFinny(const Board& b, FinnyTable& ft, Accumulator& out, int p){
         bool mirrored = mirrorOf(b, p);
         int bucket = bucketOf(b, p);
@@ -357,38 +416,7 @@ void addAddSubSub(const int16_t* parent, int16_t* child, const int16_t* a0, cons
                 std::memset(entry.pieces, 0, sizeof(entry.pieces));
             }
     }
-    void add(Accumulator& acc, int color, int type, int sq, const Board& b){
-        for(int p : {WHITE, BLACK}) {
-            bool mirrored = mirrorOf(b, p);
-            int bucket = bucketOf(b, p);
-            const int16_t* row = net.ftWeights[featureIndex(p, color,  type, sq, mirrored, bucket)];
-            int16_t* a = acc.v[pIdx(p)];
-            for(int i = 0; i < H; i++) a[i] += row[i];
-        }
-    }
 
-
-
-    void sub(Accumulator& acc, int color, int type, int sq, const Board& b){
-        for(int p : {WHITE, BLACK}) {
-            bool mirrored = mirrorOf(b, p);
-            int bucket = bucketOf(b, p);
-            const int16_t* row = net.ftWeights[featureIndex(p, color,  type, sq, mirrored, bucket)];
-            int16_t* a = acc.v[pIdx(p)];
-            for(int i = 0; i < H; i++) a[i] -= row[i];
-        }
-    }
-
-
-    // void initRandom(uint32_t seed){
-    //     std::mt19937 rng(seed);
-    //     std::uniform_int_distribution<int> small(-20, 20);
-    //     for(auto& row : net.ftWeights) for (auto& w : row) w = static_cast<uint16_t>(small(rng));
-    //     for(auto& b : net.ftBias) b = static_cast<uint16_t>(small(rng));
-    //     for(auto& w : net.outWeights) w = static_cast<uint16_t>(small(rng));
-
-    //     net.outBias = 0;
-    // }
 
     bool load(const std::string& path) {
         std::ifstream f(path, std::ios::binary);
