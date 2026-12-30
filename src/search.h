@@ -55,7 +55,7 @@ namespace search {
         X(lmrHistDiv, "LmrHistDiv", 8192,  4096,  16384) \
         X(lmrCaptBase, "LmrCaptBase", 20, 0, 150) \
         X(lmrCaptDiv, "LmrCaptDiv", 335, 150, 500) \
-        X(lmrTtPv, "LmrTtPv", 512, 0, 4096) \
+        X(lmrTtPv, "LmrTtPv", 1024, 0, 4096) \
         X(lmrCaptHistDiv, "LmrCaptHistDiv", 8192, 2048, 32768) \
         X(lmrCut, "LmrCut", 1024,  0,  4096) \
         X(rfpImproving, "RfpImproving", 90,  0,  160) \
@@ -89,7 +89,7 @@ namespace search {
         bool useHistoryPruning = true;
         bool useCaptureLMR = false;
         bool useRfpTtPv = false;
-        bool useExtTtPv = true;
+        bool useExtTtPv = false;
     };
     inline SearchParams params;
     inline void initLMR(){
