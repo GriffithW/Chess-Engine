@@ -20,8 +20,8 @@ constexpr int INF  = 1'000'000;
         return false;
     }
 
-    void Searcher::storeTT(uint64_t key, Move m, int score, int eval, int ply, int depth, Bound b){
-        table->push({key, m, scoreToTT(score, ply), eval, depth, b}, key);
+    void Searcher::storeTT(uint64_t key, Move m, int score, int eval, int ply, int depth, Bound b, bool pv){
+        table->push({key, m, scoreToTT(score, ply), eval, depth, b, pv}, key);
     }
 
 
@@ -135,23 +135,25 @@ constexpr int INF  = 1'000'000;
         info.completedDepth = 0;
         shared.nodes[id].n.store(0, std::memory_order_relaxed);
     }
-    int Searcher::lmrReduction(int depth, int newDepth, int legal, bool pvNode, bool improving, int histScore, bool cutNode){
+    int Searcher::lmrReduction(int depth, int newDepth, int legal, bool pvNode, bool improving, int histScore, bool cutNode, bool ttPv){
         int R = LMR_TABLE[std::min(depth, 63)][std::min(legal, 255)];
         R -= histScore * 1024 / search::params.lmrHistDiv;
         R += cutNode * search::params.lmrCut;
         R -= pvNode * search::params.lmrPv;
+        R -= ttPv * search::params.lmrTtPv;
         if(!improving)
             R += search::params.lmrImproving;
         R = std::clamp(R / 1024, 0, newDepth - 1);
         return R;
     }
 
-    int Searcher::lmrCaptureReduction(int depth, int newDepth, int legal, bool pvNode, bool cutNode, int captHist){
+    int Searcher::lmrCaptureReduction(int depth, int newDepth, int legal, bool pvNode, bool cutNode, int captHist, bool ttPv){
         const auto& P = search::params;
         int R = LMR_CAPTURE_TABLE[std::min(depth, 63)][std::min(legal, 255)];
         R -= captHist * 1024 / P.lmrCaptHistDiv;
         R += cutNode * P.lmrCut;
         R -= pvNode * P.lmrPv;
+        R -= ttPv * P.lmrTtPv;
         return std::clamp(R / 1024, 0, newDepth - 1);
     }
     Searcher::SingularResult Searcher::singularExtension(const TTProbe& tt, int depth, int beta, int ply, bool pvNode, StackEntry* ss, bool cutNode){
@@ -171,7 +173,7 @@ constexpr int INF  = 1'000'000;
 
         if(s < singularBeta){
             r.extension = 1;
-            if(search::params.useExtensions && !pvNode && ss->doubleExt < search::params.doubleExtLimit){
+            if(search::params.useExtensions && !tt.pvNode && !pvNode && ss->doubleExt < search::params.doubleExtLimit){
                 int db = singularBeta - search::params.doubleMargin;
                 ss->excluded = tt.move;
                 int s2 = negamax(singularDepth, db - 1, db, ply, cutNode);
@@ -192,12 +194,13 @@ constexpr int INF  = 1'000'000;
 
         countNode();
         bool inCheck = board.inCheck();
-
+        bool pvNode = beta - alpha > 1;
         int oldAlpha = alpha;
         const auto& P = search::params;
         const TTProbe tt = table->probeTT(board.hashKey(), ply);
         Move ttMove = tt.move;
         Move best = tt.move;
+        const bool ttPv = pvNode || (tt.hit && tt.pvNode);
 
         int cut;
         if(ply > 0 && ttCutoff(tt, 0, alpha, beta, cut))
@@ -212,7 +215,7 @@ constexpr int INF  = 1'000'000;
                 standpat = tt.score;
 
             if(tt.eval == NO_EVAL){
-                storeTT(board.hashKey(), Move{}, NO_SCORE, raw, ply, NO_DEPTH, NONE);
+                storeTT(board.hashKey(), Move{}, NO_SCORE, raw, ply, NO_DEPTH, NONE, ttPv);
             }
 
             if(standpat >= beta)
@@ -249,7 +252,7 @@ constexpr int INF  = 1'000'000;
                 return 0;
 
             if(score >= beta){
-                storeTT(board.hashKey(), m, beta, raw, ply, 0, LOWER);
+                storeTT(board.hashKey(), m, beta, raw, ply, 0, LOWER, ttPv);
                 return beta;
             }
             if(score > alpha){
@@ -262,7 +265,7 @@ constexpr int INF  = 1'000'000;
             return -MATE + ply;
 
         Bound bound = alpha > oldAlpha ? EXACT : UPPER;
-        storeTT(board.hashKey(), best, alpha, raw, ply, 0, bound);
+        storeTT(board.hashKey(), best, alpha, raw, ply, 0, bound, ttPv);
 
         return alpha;
     }
@@ -293,6 +296,8 @@ constexpr int INF  = 1'000'000;
         //Transpotion table look up
         const uint64_t k = board.hashKey();
         const TTProbe tt = table->probeTT(k, ply);
+        const bool ttPv = excluding ? ss->ttPv : (pvNode || (tt.hit && tt.pvNode));
+        ss->ttPv = ttPv;
         Move ttMove = tt.move;
         Move best = tt.move;
 
@@ -313,7 +318,7 @@ constexpr int INF  = 1'000'000;
                 else               { score = 0;                   b = EXACT; }
 
                 if (b == EXACT || (b == LOWER && score >= beta) || (b == UPPER && score <= alpha)) {
-                    storeTT(k, Move{}, score, NO_EVAL, ply, std::min(depth + 6, MAX_PLY - 1), b);
+                    storeTT(k, Move{}, score, NO_EVAL, ply, std::min(depth + 6, MAX_PLY - 1), b, ttPv);
                     return b == LOWER ? beta : b == UPPER ? alpha : std::clamp(0, alpha, beta);
                 }
             }
@@ -332,7 +337,7 @@ constexpr int INF  = 1'000'000;
             eval = tt.score;
 
         if(tt.eval == NO_EVAL && !inCheck && !excluding){
-                storeTT(board.hashKey(), Move{}, NO_SCORE, rawEval, ply, NO_DEPTH, NONE);
+                storeTT(board.hashKey(), Move{}, NO_SCORE, rawEval, ply, NO_DEPTH, NONE, ttPv);
             }
 
         
@@ -467,10 +472,10 @@ constexpr int INF  = 1'000'000;
                 int R = 0;
                 if(depth >= 3 && legal > 3 && !inCheck && !givesCheck){
                     if(quiet)
-                        R = lmrReduction(depth, newDepth, legal, pvNode, improving, histScore, cutNode);
+                        R = lmrReduction(depth, newDepth, legal, pvNode, improving, histScore, cutNode, ttPv);
                     else if(badNoisy){
                         int victim = m.flag & EN_PASSANT ? PAWN : board.pieceAt(m.to);
-                        R = lmrCaptureReduction(depth, newDepth, legal, pvNode, cutNode, captHistScore);
+                        R = lmrCaptureReduction(depth, newDepth, legal, pvNode, cutNode, captHistScore, ttPv);
                     }
                 }
 
@@ -522,7 +527,7 @@ constexpr int INF  = 1'000'000;
                     hist.updateCorrection(depth, beta, rawEval);
 
                 if(!excluding)
-                    storeTT(board.hashKey(), m, beta, (inCheck ? NO_EVAL : rawEval), ply, depth, LOWER);
+                    storeTT(board.hashKey(), m, beta, (inCheck ? NO_EVAL : rawEval), ply, depth, LOWER, ttPv);
 
                 return beta;
             }
@@ -561,7 +566,7 @@ constexpr int INF  = 1'000'000;
         Bound bound = alpha > oldAlpha ? EXACT : UPPER;
 
         if(!excluding)
-            storeTT(board.hashKey(), best, alpha, (inCheck ? NO_EVAL : rawEval), ply, depth, bound);
+            storeTT(board.hashKey(), best, alpha, (inCheck ? NO_EVAL : rawEval), ply, depth, bound, ttPv);
 
         return alpha;
     }
