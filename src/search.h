@@ -89,7 +89,7 @@ namespace search {
         bool useHistoryPruning = true;
         bool useCaptureLMR = false;
         bool useRfpTtPv = false;
-        bool useExtTtPv = false;
+        bool useExtTtPv = true;
     };
     inline SearchParams params;
     inline void initLMR(){
