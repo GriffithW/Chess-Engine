@@ -173,7 +173,7 @@ constexpr int INF  = 1'000'000;
 
         if(s < singularBeta){
             r.extension = 1;
-            if(search::params.useExtensions && !ss->ttPv && !pvNode && ss->doubleExt < search::params.doubleExtLimit){
+            if(search::params.useExtensions && (!ss->ttPv || !search::params.useExtTtPv) && !pvNode && ss->doubleExt < search::params.doubleExtLimit){
                 int db = singularBeta - search::params.doubleMargin;
                 ss->excluded = tt.move;
                 int s2 = negamax(singularDepth, db - 1, db, ply, cutNode);
