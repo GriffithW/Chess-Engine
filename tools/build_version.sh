@@ -32,7 +32,7 @@ git worktree add --detach "$dir" "$sha" > /dev/null
 trap 'git -C "$root" worktree remove --force "$dir"' EXIT
 
 echo "building $ref ($sha) -> versions/$name.exe"
-(cd "$dir" && g++ -std=c++20 -O3 -DNDEBUG -march=native -flto=auto -w src/*.cpp -o "$out")
+(cd "$dir" && g++ -std=c++20 -O3 -DNDEBUG -march=native -flto=auto -w -Isrc -Isrc/fathom src/*.cpp -o "$out")
 
 echo "bench:"
 "$out" bench | grep -E 'Nodes|NPS'

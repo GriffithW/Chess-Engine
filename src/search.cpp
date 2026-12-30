@@ -180,6 +180,7 @@ constexpr int INF  = 1'000'000;
 
     int Searcher::quiescence(int alpha, int beta, int ply){
         if (shouldAbort()) return 0;
+
         countNode();
         bool inCheck = board.inCheck();
 
@@ -221,8 +222,12 @@ constexpr int INF  = 1'000'000;
             int victim = m.flag & EN_PASSANT ? PAWN : board.pieceAt(m.to);
             if(!inCheck && (m.flag & CAPTURE) &&  !(m.flag & PROMOTION) && standpat + PIECE_VALUES[victim] + P.deltaMargin < alpha)
                 continue;
+            
+            if(!inCheck && (m.flag & PROMOTION) && m.promotion != QUEEN) continue;
+            if(!inCheck && !board.seeGE(m, -P.qsSeeMargin)) continue;
             if(!board.isLegal(m))
-                continue;
+                continue;    
+
             board.makeMove(m);
             table->prefetch(board.hashKey());
             
