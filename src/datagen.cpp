@@ -8,6 +8,7 @@
 #include <fstream>
 #include "viriformat.h"
 #include "tb.h"
+#include <cstring>
 
 const std::string START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
@@ -48,15 +49,17 @@ bool hasLegalMove(Board& board) {
 void Datagen::genData(int n, const std::string& path, uint64_t seed){
     gen.seed(seed);
     SharedState shared;
-    shared.table.resize(16);
+    shared.table.resize(4);
     shared.nodes = std::vector<NodeCounter>(1);
     auto searcher = std::make_unique<Searcher>(0, shared);
-
+    bool skip = false;
+    SearchLimits openLim; openLim.depth = 10; openLim.softNodes = 3000;  openLim.hardNodes = 10000;  openLim.silent = true;
+    SearchLimits moveLim; moveLim.depth = 60; moveLim.softNodes = 3000; moveLim.hardNodes = 20000; moveLim.silent = true;
     for(int i = 0; i < n; i++){
 
         board.loadBoardFromFEN(START_FEN);
         searcher->clearHist();
-        shared.table.resize(32); 
+        shared.table.clear(); 
 
         bool noMove = false;
         int randomPlies = 8 + (gen() % 2);
@@ -66,9 +69,10 @@ void Datagen::genData(int n, const std::string& path, uint64_t seed){
         if(noMove) continue;
 
         int openEval = 0;
-        SearchResult res = searcher->search(board, {0, 0, 10, 5000, true});
+        shared.table.newSearch();
+        SearchResult res = searcher->search(board, openLim);
         openEval = res.score;
-        if(std::abs(openEval) > 200) continue;
+        if(std::abs(openEval) > 300) continue;
 
         int result = 1;
         int winPlies = 0, drawPlies = 0;
@@ -83,14 +87,19 @@ void Datagen::genData(int n, const std::string& path, uint64_t seed){
                 : 1;                                         
                 break;
             }
+
             int evalOut = 0;
-            res = searcher->search(board, {0, 0, 60, 10000, true});
+            shared.table.newSearch();
+            res = searcher->search(board, moveLim);
             Move m = res.best;
             evalOut = res.score;
 
             int whiteEval = board.sideToMove() == WHITE ? evalOut : -evalOut;
 
-            if(m == Move{}) break;
+            if(m == Move{}) {
+                skip = true;
+                break;
+            }
 
             winPlies = std::abs(whiteEval) >= 1000 ? winPlies + 1 : 0;
             drawPlies = std::abs(whiteEval) <= 10 ? drawPlies + 1 : 0;
@@ -107,7 +116,11 @@ void Datagen::genData(int n, const std::string& path, uint64_t seed){
             }
         }
         
-        writer.endGame(result);
+        
+        if(!skip){
+            writer.endGame(result);
+        }
+        skip = false;
         result = 1;
     }
 }

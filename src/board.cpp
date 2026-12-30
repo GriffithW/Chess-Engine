@@ -11,6 +11,7 @@
 #include <random>
 #include "evaluate.h"
 #include "movegen.h"
+#include <cstring>
 
 constexpr std::string_view PIECES = "pnbrqk";
 
@@ -187,8 +188,10 @@ bool Board::isRepetition() const {
 void Board::refreshAccumulator(){
     accTop = 0;
     finny.reset();
-    nnue::refreshFromFinny(*this, finny, accStack[0], WHITE);
-    nnue::refreshFromFinny(*this, finny, accStack[0], BLACK);
+    nnue::refreshFromFinny(*this, finny, accStack[0].acc, WHITE);
+    nnue::refreshFromFinny(*this, finny, accStack[0].acc, BLACK);
+    accStack[0].computed[0] = true;
+    accStack[0].computed[1] = true;
 }
 bool Board::loadBoardFromFEN(const std::string& fen){
     accTop = 0;
@@ -243,16 +246,16 @@ bool Board::loadBoardFromFEN(const std::string& fen){
         hash ^= zobrist::EP_KEYS[epSquare % 8];
 
     stm = sidesTurn == "w" ? WHITE : BLACK;
-
+    checkers = attackersTo(getLSB(getPieceType(KING, stm)), occupied()) & bitboards[stm == WHITE ? BLACK : WHITE];
     if(stm == BLACK)
         hash ^= zobrist::SIDE_KEY;
 
     refreshAccumulator();
     return true;
 }
-int Board::nnueEval() const{
+int Board::nnueEval() {
     if(evaluate::insufficientMaterial(*this)) return 0;
-    return nnue::evaluate(accStack[accTop], sideToMove(), nnue::outputBucket(*this));
+    return std::clamp(nnue::evaluate(accStack.data(), accTop,  *this, finny), -TB_WIN_SCORE + 1, TB_WIN_SCORE - 1);
 }
 
 bool Board::isPsuedoLegal(Move m) const {
@@ -305,11 +308,34 @@ bool Board::isPsuedoLegal(Move m) const {
 
     return m.to == m.from + fwd;
 }
+bool Board::isLegal(Move m) const {
+    
+        int piece = pieceAt(m.from);
+        int us = sideToMove();
+        int them = us == WHITE ? BLACK : WHITE;
+        Bitboard enemies = bitboards[them];
+        Bitboard occ = occupied() ^ intToBitPos(m.from);
+        if(piece == KING){
+            return !(attackersTo(m.to, occ) & enemies);                    
+        }
+        else{          
+            Bitboard captured = 0;
+            if(m.flag & EN_PASSANT)
+                captured = intToBitPos(m.to + (us == WHITE ? 8 : -8));
+            else if(m.flag & CAPTURE)
+                captured = intToBitPos(m.to);
 
+            occ = (occ & ~captured) | intToBitPos(m.to);
+            if(attackersTo(getLSB(getPieceType(KING, us)), occ) & enemies & ~captured)
+                return false;  
+        }
+        return true;
+}
 
 
 NullUndo Board::makeNullMove(){
-    NullUndo undo{ epSquare, halfmoveClock };
+    checkers = 0;
+    NullUndo undo{ epSquare, halfmoveClock, checkers };
     hashHistory.push_back(hash);
     stm = stm == WHITE ? BLACK : WHITE; hash ^= zobrist::SIDE_KEY; 
     if(epSquare != -1){ hash ^= zobrist::EP_KEYS[epSquare % 8]; epSquare = -1; }
@@ -321,6 +347,7 @@ void Board::unmakeNullMove(const NullUndo& undo){
     stm = (stm == WHITE) ? BLACK : WHITE;
     epSquare = undo.epSquare;
     halfmoveClock = undo.halfmoveClock;
+    checkers = undo.checkers;
     hash = hashHistory.back();
     hashHistory.pop_back();
 }
@@ -400,32 +427,50 @@ bool Board::isCheck(int color) const {
     int ksq = getLSB(getPieceType(KING, color));
     return attackersTo(ksq, occupied()) & occupiedColor(them);
 }
+bool Board::inCheck() const {return checkers != 0;}
 bool Board::epCapturable(int sq, int by) const {
     int pushed = by == BLACK ? sq - 8 : sq + 8;      // where the double-pushed pawn landed
     Bitboard p = 1ULL << pushed;
     Bitboard beside = ((p << 1) & ~FILE_A) | ((p >> 1) & ~FILE_H);
     return beside & getPieceType(PAWN, by);
 }
-
+void Board::copyFrom(const Board& b){
+    finny = b.finny;
+    pawnHash = b.pawnHash;
+    accStack[0] = b.accStack[b.accTop];
+    accTop = 0;
+    updateNNUE = b.updateNNUE;
+    hash = b.hash;
+    checkers = b.checkers;
+    std::memcpy(pieceOn, b.pieceOn, sizeof(pieceOn));
+    std::memcpy(bitboards, b.bitboards, sizeof(bitboards));
+    castling = b.castling;
+    epSquare = b.epSquare;
+    halfmoveClock = b.halfmoveClock;
+    fullmoveNumber = b.fullmoveNumber;
+    stm = b.stm;
+    hashHistory = b.hashHistory;
+    history = b.history;
+    for(int c : {WHITE, BLACK}){
+        int pi = pIdx(c);
+        if(!accStack[0].computed[pi]) nnue::refreshFromFinny(*this, finny, accStack[0].acc, c);
+        accStack[0].computed[pi] = true;
+        accStack[0].needsRefresh[pi] = false;
+    }
+}
 void Board::makeMove(Move move){
-    #ifndef NDEBUG
-    debugMove = move;
-    debugWhere = "makeMove";
-    #endif
 
-    #if defined(NNUE_SIMD)
-        delta.clear();
-    #else
-    accStack[accTop + 1] = accStack[accTop];
     accTop++;
-    #endif
+    accStack[accTop].delta.clear();
+    accStack[accTop].computed[0] = accStack[accTop].computed[1] = false;
+    accStack[accTop].needsRefresh[0] = accStack[accTop].needsRefresh[1] = false;
     int us = stm;
     int them = us == WHITE ? BLACK : WHITE;
     int bucketBefore = nnue::bucketOf(*this, stm);
     bool mirroredBefore = nnue::mirrorOf(*this, stm);
     hashHistory.push_back(hash);
     int piece = pieceAt(move.from);
-    UndoInfo info = {-1, castling, epSquare, halfmoveClock, hash, pawnHash};
+    UndoInfo info = {-1, castling, epSquare, halfmoveClock, hash, pawnHash, checkers};
 
     if(epSquare != -1) hash ^= zobrist::EP_KEYS[epSquare % 8];
 
@@ -469,24 +514,12 @@ void Board::makeMove(Move move){
     fullmoveNumber = stm == BLACK ? fullmoveNumber + 1 : fullmoveNumber;
     hash ^= zobrist::SIDE_KEY;
     stm = them;
+    checkers = attackersTo(getLSB(getPieceType(KING, them)), occupied()) & bitboards[us];
+
+    if(piece == KING && (nnue::bucketOf(*this, us) != bucketBefore || nnue::mirrorOf(*this, us) != mirroredBefore)){
+        accStack[accTop].needsRefresh[pIdx(us)] = true;
+    }
     
-    #if defined (NNUE_SIMD)
-        nnue::Accumulator& parent = accStack[accTop];
-        nnue::Accumulator& child  = accStack[accTop + 1];
-        if(piece == KING && (nnue::bucketOf(*this, us) != bucketBefore || nnue::mirrorOf(*this, us) != mirroredBefore)){
-            nnue::applyPerspective(them, parent, child, delta, *this);
-            nnue::refreshFromFinny(*this, finny, child, us);
-        }
-        else{
-            nnue::applyPerspective(WHITE, parent, child, delta, *this);
-            nnue::applyPerspective(BLACK, parent, child, delta, *this);
-        }
-        accTop++;
-    #else 
-        if(piece == KING && (nnue::bucketOf(*this, us) != bucketBefore || nnue::mirrorOf(*this, us) != mirroredBefore)){
-            nnue::refreshFromFinny(*this, finny, accStack[accTop], us);
-        }
-    #endif
 }
 
 void Board::unmakeMove(Move move){
@@ -532,6 +565,7 @@ void Board::unmakeMove(Move move){
     hash = info.hash;
     pawnHash = info.pawnHash;
     updateNNUE = true;
+    checkers = info.checkers;
 }
 
 

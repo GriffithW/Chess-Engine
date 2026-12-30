@@ -10,17 +10,20 @@ class ThreadPool {
 
     public:
         void resize(int n, SharedState& shared);
-        void startSearch(const Board& root, SearchLimits& limits);
+        void startSearch(const Board& root, SearchLimits& limits, bool ponder);
         void stopSearch(){shared->stop = true;}
         void waitForSearch();
         void clear();
+        void ponderhit();
         SearchResult result() {waitForSearch(); return res;}
         ~ThreadPool(){shutdown();}
 
     private:
         void workerLoop(int id);
         void shutdown();
+        SearchResult pickBest();
 
+        std::vector<SearchResult> results;
         std::vector<std::unique_ptr<Searcher>> searchers;
         std::vector<pthread_t> threads;
         SharedState* shared;

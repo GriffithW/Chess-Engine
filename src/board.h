@@ -13,12 +13,14 @@ struct UndoInfo {
     int halfmoveClock;
     uint64_t hash;
     uint64_t pawnHash;
+    Bitboard checkers;
     bool operator==(const UndoInfo&) const = default;
 };
 
 struct NullUndo {
     int epSquare;
     int halfmoveClock;
+    Bitboard checkers;
 };
 
 class Board { 
@@ -43,6 +45,8 @@ public:
     bool hasNonPawnMaterial(int color) const {return occupiedColor(color) & ~(getPieceType(PAWN, color) 
                                                                           | getPieceType(KING, color));}
     bool isCheck(int color) const;
+    bool inCheck() const;
+    bool isLegal(Move m) const;
 
     void setEnPassant(int pos){epSquare = pos;}
 
@@ -59,8 +63,7 @@ public:
     return hash == o.hash && stm == o.stm && castling == o.castling && epSquare == o.epSquare
         && halfmoveClock == o.halfmoveClock && fullmoveNumber == o.fullmoveNumber
         && std::equal(pieceOn, pieceOn + 64, o.pieceOn)
-        && std::equal(bitboards, bitboards + 8, o.bitboards)
-        && accStack[accTop] == o.accStack[o.accTop];
+        && std::equal(bitboards, bitboards + 8, o.bitboards);
 }
 
     uint64_t hashKey() const {return hash;}
@@ -71,12 +74,12 @@ public:
     bool isFiftyMoves() const {return halfmoveClock >= 100;}
 
     NullUndo makeNullMove();
-
+    void copyFrom(const Board& b);
     void unmakeNullMove(const NullUndo& undo);
-
+    nnue::FinnyTable& getFinnyTable(){return finny;}
     Bitboard attackersTo(int sq, Bitboard occ) const;
     void refreshAccumulator();
-    int nnueEval() const;
+    int nnueEval();
     bool seeGE(Move m, int threshhold) const;
     bool isPsuedoLegal(Move m) const;
     int getHalfMoveClock() const {return halfmoveClock;}
@@ -92,10 +95,10 @@ private:
 
     nnue::FinnyTable finny;
     uint64_t pawnHash = 0;
-    std::vector<nnue::Accumulator> accStack;
+    std::vector<nnue::AccEntry> accStack;
     int accTop = 0;
-    nnue::Delta delta;
     bool updateNNUE = true;
+    Bitboard checkers;
 
     uint64_t hash = 0;
     int pieceOn[64]{};
@@ -114,12 +117,10 @@ private:
         pieceOn[pos] = type;
         hash ^= zobrist::PIECE_KEYS[color - WHITE][type][pos];
         if(type == PAWN) pawnHash ^= zobrist::PIECE_KEYS[color - WHITE][type][pos];
-        #if defined(NNUE_SIMD)
-        if(updateNNUE) delta.addPiece(color, type, pos);
+        
+        if(updateNNUE) accStack[accTop].delta.addPiece(color, type, pos);
 
-        #else
-            if(updateNNUE) nnue::add(accStack[accTop], color, type, pos, *this);
-        #endif
+       
     }
 
     void putPieceLoad(int type, int color, int pos){
@@ -148,11 +149,9 @@ private:
         clearBit(bitboards[color], pos);
         pieceOn[pos] = NO_PIECE;
         if(type == PAWN) pawnHash ^= zobrist::PIECE_KEYS[color - WHITE][type][pos];
-        #if defined(NNUE_SIMD)
-            if(updateNNUE) delta.subPiece(color, type, pos);
-        #else
-        if(updateNNUE) nnue::sub(accStack[accTop], color, type, pos, *this);
-        #endif
+        
+        if(updateNNUE) accStack[accTop].delta.subPiece(color, type, pos);
+        
     }
 
     void movePiece(int type, int color, int from, int to){

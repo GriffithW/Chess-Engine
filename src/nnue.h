@@ -6,7 +6,6 @@ class Board;
 #if defined(__AVX2__) || defined(__ARM_NEON)
 #define NNUE_SIMD
 #endif
-
 namespace nnue{
     constexpr int INPUTS = 768;
     constexpr int H = 512;
@@ -14,16 +13,9 @@ namespace nnue{
     constexpr int QB = 64;
     constexpr int SCALE = 400;
     constexpr int BUCKETS = 8;
-    constexpr int NUM_BUCKETS = 4;
+    constexpr int NUM_BUCKETS = 1;
     constexpr bool MIRROR = true;
-    constexpr int KING_BUCKET_LAYOUT[32] = { 0, 0, 1, 1,
-                                             2, 2, 2, 2, 
-                                             3, 3, 3, 3, 
-                                             3, 3, 3, 3,
-                                             3, 3, 3, 3, 
-                                             3, 3, 3, 3,
-                                             3, 3, 3, 3, 
-                                             3, 3, 3, 3 };
+    constexpr int KING_BUCKET_LAYOUT[32] = { 0 };
     struct Network {
         alignas(64) int16_t ftWeights[INPUTS * NUM_BUCKETS][H];
         alignas(64) int16_t ftBias[H];
@@ -55,7 +47,14 @@ namespace nnue{
         FinnyEntry e[2][NUM_BUCKETS][2];
         void reset();
     };
-    
+        
+    struct AccEntry{
+        Accumulator acc;
+        Delta delta;
+        bool computed[2];
+        bool needsRefresh[2];
+    };
+
     int bucketOf(const Board& b, int p);
     bool mirrorOf(const Board& b, int p);
     void initKingBucketTable();
@@ -72,10 +71,11 @@ namespace nnue{
     #endif
     void add(Accumulator& acc, int color, int type, int sq, const Board& b);
     void sub(Accumulator& acc, int color, int type, int sq, const Board& b);
-    int evaluate(const Accumulator& acc, int sideToMove, int bucket);
+    int evaluate(AccEntry* stack, int accTop, const Board& b, FinnyTable& ft);
 
     int outputBucket(const Board& board);
-    
+    void lazyUpdate(AccEntry* stack, int top, int color, const Board& b, FinnyTable& ft);
+    void applyPerspective(int p, const Accumulator& parent, Accumulator& child, const Delta& d, const Board& b);
 
 
 }

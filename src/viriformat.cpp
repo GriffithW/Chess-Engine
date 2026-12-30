@@ -57,7 +57,7 @@ void ViriWriter::startGame(const Board& b){
 void ViriWriter::addMove(const Board& b, Move m, int scoreWhite){
     uint16_t bytes = convertA8A1(m.from);
     if(m.flag & PROMOTION){
-        bytes |= m.promotion - KNIGHT << 12;
+        bytes |= (m.promotion - KNIGHT) << 12;
         bytes |= 3 << 14;
     }
     else if(m.flag & EN_PASSANT){

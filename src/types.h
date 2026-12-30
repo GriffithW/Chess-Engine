@@ -5,7 +5,7 @@
 
 using Bitboard = std::uint64_t;
 
-enum Bound : uint8_t {EXACT, LOWER, UPPER};
+enum Bound : uint8_t {EXACT, LOWER, UPPER, NONE};
 
 enum { PAWN, KNIGHT, BISHOP, ROOK, QUEEN, KING, WHITE, BLACK };
 
@@ -19,7 +19,8 @@ enum GenType { ALL_MOVES, CAPTURES_ONLY, NOISY, QUIETGEN };
 constexpr int MAX_PLY = 128;
 constexpr int NO_PIECE = -1;
 constexpr int NO_EVAL = -1'000'000;
-
+constexpr int NO_SCORE = 0;
+constexpr int NO_DEPTH = -7;
 
 struct Move {
     int from;
@@ -33,6 +34,7 @@ struct TTProbe {
     bool hit = false;
     Move move {};
     int score = 0;
+    int eval = NO_EVAL;
     int depth = 0;
     Bound bound = EXACT;
 };
@@ -41,14 +43,12 @@ struct TTEntry {
             uint64_t key;
             Move best;
             int score;
+            int eval;
             int depth;
             Bound bound;
         };
         
-struct TTData{
-    std::atomic<uint64_t> key;
-    std::atomic<uint64_t> data;    
-};
+
 
 struct StackEntry {
         int piece = -1;
@@ -59,8 +59,8 @@ struct StackEntry {
         Move killers[2] {};
         bool nullMove = false;
 };
-struct SearchLimits { int softMs = 0, hardMs = 0, depth = MAX_PLY; uint64_t maxNodes = 0; bool silent = false;};
-struct SearchResult { Move best{}; int score = 0; uint64_t nodes = 0; };
+struct SearchLimits { int softMs = 0, hardMs = 0, depth = MAX_PLY; uint64_t softNodes = 0; uint64_t hardNodes = 0; bool silent = false;};
+struct SearchResult { Move best{}; int score = 0; int depth = 0; uint64_t nodes = 0; Move ponder{};};
 
 
 struct SearchInfo{
@@ -71,6 +71,7 @@ struct SearchInfo{
     uint64_t rootNodes[64][64];
     StackEntry stack[MAX_PLY + 4];
     bool canStop = false;
+    int completedDepth = 0;
 };
 
 

@@ -1,0 +1,41 @@
+file(REMOVE_RECURSE
+  "CMakeFiles/engine_core.dir/src/attacks.cpp.obj"
+  "CMakeFiles/engine_core.dir/src/attacks.cpp.obj.d"
+  "CMakeFiles/engine_core.dir/src/board.cpp.obj"
+  "CMakeFiles/engine_core.dir/src/board.cpp.obj.d"
+  "CMakeFiles/engine_core.dir/src/datagen.cpp.obj"
+  "CMakeFiles/engine_core.dir/src/datagen.cpp.obj.d"
+  "CMakeFiles/engine_core.dir/src/evaluate.cpp.obj"
+  "CMakeFiles/engine_core.dir/src/evaluate.cpp.obj.d"
+  "CMakeFiles/engine_core.dir/src/history.cpp.obj"
+  "CMakeFiles/engine_core.dir/src/history.cpp.obj.d"
+  "CMakeFiles/engine_core.dir/src/movegen.cpp.obj"
+  "CMakeFiles/engine_core.dir/src/movegen.cpp.obj.d"
+  "CMakeFiles/engine_core.dir/src/movepicker.cpp.obj"
+  "CMakeFiles/engine_core.dir/src/movepicker.cpp.obj.d"
+  "CMakeFiles/engine_core.dir/src/nnue.cpp.obj"
+  "CMakeFiles/engine_core.dir/src/nnue.cpp.obj.d"
+  "CMakeFiles/engine_core.dir/src/search.cpp.obj"
+  "CMakeFiles/engine_core.dir/src/search.cpp.obj.d"
+  "CMakeFiles/engine_core.dir/src/tb.cpp.obj"
+  "CMakeFiles/engine_core.dir/src/tb.cpp.obj.d"
+  "CMakeFiles/engine_core.dir/src/tbprobe_wrap.cpp.obj"
+  "CMakeFiles/engine_core.dir/src/tbprobe_wrap.cpp.obj.d"
+  "CMakeFiles/engine_core.dir/src/thread_pool.cpp.obj"
+  "CMakeFiles/engine_core.dir/src/thread_pool.cpp.obj.d"
+  "CMakeFiles/engine_core.dir/src/timemanager.cpp.obj"
+  "CMakeFiles/engine_core.dir/src/timemanager.cpp.obj.d"
+  "CMakeFiles/engine_core.dir/src/transpositiontable.cpp.obj"
+  "CMakeFiles/engine_core.dir/src/transpositiontable.cpp.obj.d"
+  "CMakeFiles/engine_core.dir/src/uci.cpp.obj"
+  "CMakeFiles/engine_core.dir/src/uci.cpp.obj.d"
+  "CMakeFiles/engine_core.dir/src/viriformat.cpp.obj"
+  "CMakeFiles/engine_core.dir/src/viriformat.cpp.obj.d"
+  "libengine_core.a"
+  "libengine_core.pdb"
+)
+
+# Per-language clean rules from dependency scanning.
+foreach(lang CXX)
+  include(CMakeFiles/engine_core.dir/cmake_clean_${lang}.cmake OPTIONAL)
+endforeach()

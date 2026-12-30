@@ -107,7 +107,7 @@ void perftDivide(Board& board, int depth) {
 
 // Searches a fixed set of positions to a fixed depth and reports nodes per second.
 // The total node count is the same every run unless the search or evaluation changes.
-void bench(int depth, int threads) {
+void bench(int depth, int threads, int hash) {
     const std::string positions[] = {
         "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
         "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
@@ -121,13 +121,13 @@ void bench(int depth, int threads) {
     pool.resize(threads, shared);
     uint64_t totalNodes = 0;
     double totalSeconds = 0;
+    shared.table.resize(hash);
     for (const std::string& fen : positions) {
         board.loadBoardFromFEN(fen);
         pool.waitForSearch();
-        shared.table.resize(16);
         uint64_t searched = 0;
         auto start = std::chrono::steady_clock::now();
-        pool.startSearch(board, shared.limits);
+        pool.startSearch(board, shared.limits, false);
         SearchResult res = pool.result();
         std::chrono::duration<double> elapsed = std::chrono::steady_clock::now() - start;
         searched = res.nodes;
@@ -183,7 +183,8 @@ int main(int argc, char* argv[]){
     if (argc > 1 && std::string(argv[1]) == "bench") {
         int depth = argc > 2 ? std::atoi(argv[2]) : 14;
         int threads = argc > 3 ? std::clamp(std::atoi(argv[3]), 1, 8) : 1;
-        bench(depth > 0 ? depth : 14, threads > 0 ? threads : 1);
+        int hash = argc > 4 ? std::clamp(std::atoi(argv[4]), 16, 4096) : 16;
+        bench(depth > 0 ? depth : 14, threads > 0 ? threads : 1, hash);
         return 0;
     }
 

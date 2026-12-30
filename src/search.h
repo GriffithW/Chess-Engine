@@ -16,7 +16,8 @@ struct SharedState {
     std::atomic<bool> stop{false};
     TranspositionTable table;
     std::vector<NodeCounter> nodes;
-
+    std::atomic<bool> pondering{false};
+    bool stopped() const { return stop.load(std::memory_order_relaxed); }
     uint64_t totalNodes() const {
         uint64_t sum = 0;
         for(const auto& c : nodes)
@@ -50,6 +51,7 @@ namespace search {
         X(lmrPv, "LmrPv", 1024,  0,  2048) \
         X(lmrImproving, "LmrImproving", 1024,  0,  2048) \
         X(lmrHistDiv, "LmrHistDiv", 8192,  4096,  16384) \
+        X(lmrCut, "LmrCut", 1024,  0,  4096) \
         X(rfpImproving, "RfpImproving", 90,  0,  160) \
         X(nmpDepthDiv, "NmpDepthDiv", 3,  2,  6) \
         X(nmpEvalDiv, "NmpEvalDiv", 200,  100,  400) \
@@ -98,11 +100,11 @@ class Searcher {
     void clearHist() { hist.clearHistory();}
 
     SearchResult start();
-
     void setPosition(const Board& root);
     SearchResult search(const Board& root, const SearchLimits& limits);
     Searcher(const Searcher&) = delete;
     Searcher& operator=(const Searcher&) = delete;
+    void restartClock(){timemanager.restart();}
     //int qsearchScore(const Board& root);;
     private:
         SearchInfo info{};
@@ -116,25 +118,22 @@ class Searcher {
         void countNode();
         std::string pvString() const;
         void printInfo(int depth, int score);
-        void checkTime();
         void pickMoveQ(MoveList& moves, int scores[], int start);
         bool shouldAbort();
         std::string scoreToUci(int score);
         bool moveGivesCheck(Move m);
         bool isQuiet(Move m) const;
-        void storeTT(uint64_t key, Move m, int score, int ply, int depth, Bound b);
+        void storeTT(uint64_t key, Move m, int score, int eval, int ply, int depth, Bound b);
         void storeKiller(StackEntry* ss, Move m);
         bool ttCutoff(const TTProbe& tt, int depth, int alpha, int beta, int& out);
-        bool isCapture(Move m) const;
-        TTProbe probeTT(uint64_t key, int ply);
         int quiescence(int alpha, int beta, int ply);
 
         int aspirationSearch(int depth);
 
-        int negamax(int depth, int alpha, int beta, int ply);
+        int negamax(int depth, int alpha, int beta, int ply, bool cutNode);
 
         struct SingularResult {int extension = 0; bool cutoff = false; };
-        SingularResult singularExtension(const TTProbe& tt, int depth, int beta, int ply, bool pvNode, StackEntry* ss);
-        int lmrReduction(int depth, int newDepth, int legal, bool pvNode, bool improving, int histScore);
+        SingularResult singularExtension(const TTProbe& tt, int depth, int beta, int ply, bool pvNode, StackEntry* ss, bool cutNode);
+        int lmrReduction(int depth, int newDepth, int legal, bool pvNode, bool improving, int histScore, bool cutNode);
 };
 

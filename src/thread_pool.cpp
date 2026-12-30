@@ -1,4 +1,5 @@
 #include "thread_pool.h"
+#include <climits>
 
 
 void ThreadPool::workerLoop(int id){
@@ -13,23 +14,72 @@ void ThreadPool::workerLoop(int id){
         }
         
         SearchResult r = searchers[id]->start();
+        results[id] = r;
 
         if(id == 0){
             shared->stop = true;
-            res = r;
+            {
+                // wait until every helper thread has written its result
+                std::unique_lock lock(mtx);
+                cvDone.wait(lock, [&]{ return running == 1; });
+            }
+            res = pickBest();
+            res.nodes = shared->totalNodes();
+            if(!shared->limits.silent){
+                std::cout << "bestmove " << moveToString(res.best);
+                if(res.ponder != Move{}) std::cout << " ponder " << moveToString(res.ponder);
+                std::cout << std::endl;
+            }
         }
         {
             std::lock_guard lock(mtx);
-            if(--running == 0) cvDone.notify_all();
+            --running;
         }
+        cvDone.notify_all();
 
     }
 }
 
-void ThreadPool::startSearch(const Board& root, SearchLimits& limits){
+SearchResult ThreadPool::pickBest(){
+    int n = (int)results.size();
+    if(n == 1 || results[0].depth == 0) return results[0];
+
+    int minScore = INT_MAX;
+    for(auto& r : results) if(r.depth > 0) minScore = std::min(minScore, r.score);
+
+    auto weight = [&](const SearchResult& r){
+        return int64_t(r.score - minScore + 14) * r.depth;
+    };
+
+    auto votesFor = [&](Move m){
+        int64_t v = 0;
+        for(auto& r : results) if(r.depth > 0 && r.best == m) v += weight(r);
+        return v;
+    };
+
+    int bestIdx = 0;
+    for(int i = 1; i < n; i++){
+        const auto& r = results[i];
+        const auto& b = results[bestIdx];
+        if(r.depth == 0) continue;
+
+        if(r.score >= MATE - MAX_PLY || b.score >= MATE - MAX_PLY){
+            if(r.score > b.score) bestIdx = i;
+            continue;
+        }
+        if(votesFor(r.best) > votesFor(b.best))
+            bestIdx = i;
+    }
+
+    return results[bestIdx];
+}
+
+void ThreadPool::startSearch(const Board& root, SearchLimits& limits, bool ponder){
     waitForSearch();
     shared->limits = limits;
     shared->stop = false;
+    shared->pondering = ponder;
+    shared->table.newSearch();
     for (auto& s : searchers) s->setPosition(root);
     {
         std::lock_guard lock(mtx);
@@ -50,6 +100,7 @@ void ThreadPool::resize(int n, SharedState& s){
     generation = 0;
     running = 0;
     searchers.clear();
+    results.assign(n, {});
     s.nodes = std::vector<NodeCounter>(n);
     for(int i = 0; i < n; i++){
         searchers.push_back(std::make_unique<Searcher>(i, s));
@@ -86,4 +137,9 @@ void ThreadPool::shutdown(){
     cv.notify_all();
     for (auto& t : threads) pthread_join(t, nullptr);
     threads.clear();
+}
+
+void ThreadPool::ponderhit(){
+    searchers[0]->restartClock();
+    shared->pondering = false;
 }

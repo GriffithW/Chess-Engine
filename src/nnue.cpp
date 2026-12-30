@@ -14,9 +14,6 @@
 
 namespace nnue {
     Network net;
-    namespace {
-        int pIdx(int color) {return color == WHITE ? 0 : 1;} 
-    }
     int EXPANDED_KINGS[64]{};
     int featureIndex(int perspective, int color, int type, int sq, bool mirrored, int bucket){
         if(mirrored) sq ^= 7;
@@ -93,15 +90,18 @@ namespace nnue {
     int64_t screluDot(const int16_t* acc, const int16_t* weights){
         const __m256i zero = _mm256_setzero_si256();
         const __m256i qa = _mm256_set1_epi16(QA);
-        __m256i sum = _mm256_setzero_si256();
-        for(int i = 0; i < H; i += 16){
-            __m256i v = _mm256_load_si256(reinterpret_cast<const __m256i*>(acc + i));
-            v = _mm256_min_epi16(_mm256_max_epi16(v, zero), qa);
-            __m256i w = _mm256_load_si256(reinterpret_cast<const __m256i*>(weights + i));
-            __m256i vw = _mm256_mullo_epi16(v, w);
-            sum = _mm256_add_epi32(sum, _mm256_madd_epi16(vw, v));
+        __m256i s0 = _mm256_setzero_si256(), s1 = s0;
+        for(int i = 0; i < H; i += 32){
+            __m256i a = _mm256_load_si256(reinterpret_cast<const __m256i*>(acc + i));
+            __m256i b = _mm256_load_si256(reinterpret_cast<const __m256i*>(acc + i + 16));
+            a = _mm256_min_epi16(_mm256_max_epi16(a, zero), qa);
+            b = _mm256_min_epi16(_mm256_max_epi16(b, zero), qa);
+            __m256i aw = _mm256_mullo_epi16(a, _mm256_load_si256(reinterpret_cast<const __m256i*>(weights + i)));
+            __m256i bw = _mm256_mullo_epi16(b, _mm256_load_si256(reinterpret_cast<const __m256i*>(weights + i + 16)));
+            s0 = _mm256_add_epi32(s0, _mm256_madd_epi16(aw, a));
+            s1 = _mm256_add_epi32(s1, _mm256_madd_epi16(bw, b));
         }
-
+        __m256i sum = _mm256_add_epi32(s0, s1);
         __m256i lo  = _mm256_cvtepi32_epi64(_mm256_castsi256_si128(sum));
         __m256i hi  = _mm256_cvtepi32_epi64(_mm256_extracti128_si256(sum, 1));
         __m256i s64 = _mm256_add_epi64(lo, hi);
@@ -120,54 +120,160 @@ namespace nnue {
             
         }
         void addSub(const int16_t* parent, int16_t* child, const int16_t* addRow, const int16_t* subRow){
-            for(int i = 0; i < H; i += 8){
-                int16x8_t v = vld1q_s16(parent + i);
-                v = vaddq_s16(v, vld1q_s16(addRow + i));
-                v = vsubq_s16(v, vld1q_s16(subRow + i));
-                vst1q_s16(child + i, v);
+            for(int i = 0; i < H; i += 32){
+                int16x8_t v0 = vld1q_s16(parent + i);
+                int16x8_t v1 = vld1q_s16(parent + i + 8);
+                int16x8_t v2 = vld1q_s16(parent + i + 16);
+                int16x8_t v3 = vld1q_s16(parent + i + 24);
+                v0 = vaddq_s16(v0, vld1q_s16(addRow + i));
+                v1 = vaddq_s16(v1, vld1q_s16(addRow + i + 8));
+                v2 = vaddq_s16(v2, vld1q_s16(addRow + i + 16));
+                v3 = vaddq_s16(v3, vld1q_s16(addRow + i + 24));
+                v0 = vsubq_s16(v0, vld1q_s16(subRow + i));
+                v1 = vsubq_s16(v1, vld1q_s16(subRow + i + 8));
+                v2 = vsubq_s16(v2, vld1q_s16(subRow + i + 16));
+                v3 = vsubq_s16(v3, vld1q_s16(subRow + i + 24));
+                vst1q_s16(child + i, v0);
+                vst1q_s16(child + i + 8, v1);
+                vst1q_s16(child + i + 16, v2);
+                vst1q_s16(child + i + 24, v3);
             }
         }
         void addSubSub(const int16_t* parent, int16_t* child, const int16_t* addRow, const int16_t* subRow1, const int16_t* subRow2){
-            for(int i = 0; i < H; i += 8){
-                int16x8_t v = vld1q_s16(parent + i);
-                v = vaddq_s16(v, vld1q_s16(addRow + i));
-                v = vsubq_s16(v, vld1q_s16(subRow1 + i));
-                v = vsubq_s16(v, vld1q_s16(subRow2 + i));
-                vst1q_s16(child + i, v);
+            for(int i = 0; i < H; i += 32){
+                int16x8_t v0 = vld1q_s16(parent + i);
+                int16x8_t v1 = vld1q_s16(parent + i + 8);
+                int16x8_t v2 = vld1q_s16(parent + i + 16);
+                int16x8_t v3 = vld1q_s16(parent + i + 24);
+                v0 = vaddq_s16(v0, vld1q_s16(addRow + i));
+                v1 = vaddq_s16(v1, vld1q_s16(addRow + i + 8));
+                v2 = vaddq_s16(v2, vld1q_s16(addRow + i + 16));
+                v3 = vaddq_s16(v3, vld1q_s16(addRow + i + 24));
+                v0 = vsubq_s16(v0, vld1q_s16(subRow1 + i));
+                v1 = vsubq_s16(v1, vld1q_s16(subRow1 + i + 8));
+                v2 = vsubq_s16(v2, vld1q_s16(subRow1 + i + 16));
+                v3 = vsubq_s16(v3, vld1q_s16(subRow1 + i + 24));
+                v0 = vsubq_s16(v0, vld1q_s16(subRow2 + i));
+                v1 = vsubq_s16(v1, vld1q_s16(subRow2 + i + 8));
+                v2 = vsubq_s16(v2, vld1q_s16(subRow2 + i + 16));
+                v3 = vsubq_s16(v3, vld1q_s16(subRow2 + i + 24));
+                vst1q_s16(child + i, v0);
+                vst1q_s16(child + i + 8, v1);
+                vst1q_s16(child + i + 16, v2);
+                vst1q_s16(child + i + 24, v3);
             }
         }
         void addAddSubSub(const int16_t* parent, int16_t* child, const int16_t* addRow1, const int16_t* addRow2, const int16_t* subRow1, const int16_t* subRow2){
-            for(int i = 0; i < H; i += 8){
-                int16x8_t v = vld1q_s16(parent + i);
-                v = vaddq_s16(v, vld1q_s16(addRow1 + i));
-                v = vaddq_s16(v, vld1q_s16(addRow2 + i));
-                v = vsubq_s16(v, vld1q_s16(subRow1 + i));
-                v = vsubq_s16(v, vld1q_s16(subRow2 + i));
-                vst1q_s16(child + i, v);
+            for(int i = 0; i < H; i += 32){
+                int16x8_t v0 = vld1q_s16(parent + i);
+                int16x8_t v1 = vld1q_s16(parent + i + 8);
+                int16x8_t v2 = vld1q_s16(parent + i + 16);
+                int16x8_t v3 = vld1q_s16(parent + i + 24);
+                v0 = vaddq_s16(v0, vld1q_s16(addRow1 + i));
+                v1 = vaddq_s16(v1, vld1q_s16(addRow1 + i + 8));
+                v2 = vaddq_s16(v2, vld1q_s16(addRow1 + i + 16));
+                v3 = vaddq_s16(v3, vld1q_s16(addRow1 + i + 24));
+                v0 = vaddq_s16(v0, vld1q_s16(addRow2 + i));
+                v1 = vaddq_s16(v1, vld1q_s16(addRow2 + i + 8));
+                v2 = vaddq_s16(v2, vld1q_s16(addRow2 + i + 16));
+                v3 = vaddq_s16(v3, vld1q_s16(addRow2 + i + 24));
+                v0 = vsubq_s16(v0, vld1q_s16(subRow1 + i));
+                v1 = vsubq_s16(v1, vld1q_s16(subRow1 + i + 8));
+                v2 = vsubq_s16(v2, vld1q_s16(subRow1 + i + 16));
+                v3 = vsubq_s16(v3, vld1q_s16(subRow1 + i + 24));
+                v0 = vsubq_s16(v0, vld1q_s16(subRow2 + i));
+                v1 = vsubq_s16(v1, vld1q_s16(subRow2 + i + 8));
+                v2 = vsubq_s16(v2, vld1q_s16(subRow2 + i + 16));
+                v3 = vsubq_s16(v3, vld1q_s16(subRow2 + i + 24));
+                vst1q_s16(child + i, v0);
+                vst1q_s16(child + i + 8, v1);
+                vst1q_s16(child + i + 16, v2);
+                vst1q_s16(child + i + 24, v3);
             }
         }
         int64_t screluDot(const int16_t* acc, const int16_t* weights){
             const int16x8_t zeros = vdupq_n_s16(0);
             const int16x8_t qa = vdupq_n_s16(QA);
             int32x4_t s0 = vdupq_n_s32(0), s1 = s0, s2 = s0, s3 = s0;
-            for(int i = 0; i < H; i += 16){
+            int32x4_t s4 = s0, s5 = s0, s6 = s0, s7 = s0;
+            for(int i = 0; i < H; i += 32){
                 int16x8_t a = vminq_s16(vmaxq_s16(vld1q_s16(acc + i), zeros), qa);
                 int16x8_t b = vminq_s16(vmaxq_s16(vld1q_s16(acc + i + 8), zeros), qa);
+                int16x8_t c = vminq_s16(vmaxq_s16(vld1q_s16(acc + i + 16), zeros), qa);
+                int16x8_t d = vminq_s16(vmaxq_s16(vld1q_s16(acc + i + 24), zeros), qa);
                 int16x8_t aw = vmulq_s16(vld1q_s16(weights + i), a);
                 int16x8_t bw = vmulq_s16(vld1q_s16(weights + i + 8), b);
+                int16x8_t cw = vmulq_s16(vld1q_s16(weights + i + 16), c);
+                int16x8_t dw = vmulq_s16(vld1q_s16(weights + i + 24), d);
                 s0 = vmlal_s16(s0, vget_low_s16(aw), vget_low_s16(a));
                 s1 = vmlal_high_s16(s1, aw, a);
                 s2 = vmlal_s16(s2, vget_low_s16(bw), vget_low_s16(b));
                 s3 = vmlal_high_s16(s3, bw, b);
+                s4 = vmlal_s16(s4, vget_low_s16(cw), vget_low_s16(c));
+                s5 = vmlal_high_s16(s5, cw, c);
+                s6 = vmlal_s16(s6, vget_low_s16(dw), vget_low_s16(d));
+                s7 = vmlal_high_s16(s7, dw, d);
             }
-            return vaddlvq_s32(s0) + vaddlvq_s32(s1) + vaddlvq_s32(s2) + vaddlvq_s32(s3);
+            return vaddlvq_s32(s0) + vaddlvq_s32(s1) + vaddlvq_s32(s2) + vaddlvq_s32(s3)
+                    + vaddlvq_s32(s4) + vaddlvq_s32(s5) + vaddlvq_s32(s6) + vaddlvq_s32(s7);
         }
     #endif
     #if defined(NNUE_SIMD)
     
-    
+    int evaluate(AccEntry* stack, int top, const Board& b, FinnyTable& ft){
+        int p = pIdx(b.sideToMove());
+        lazyUpdate(stack, top, WHITE, b, ft);
+        lazyUpdate(stack, top, BLACK, b, ft);
+        const Accumulator& acc = stack[top].acc;
+        int stm = b.sideToMove();
 
-    void applyPerspective(int p, const Accumulator& parent, Accumulator& child, const Delta& d, const Board& b){
+        const int16_t* us = acc.v[p];
+        const int16_t* them = acc.v[pIdx(stm == WHITE ? BLACK : WHITE)];
+        int bucket = outputBucket(b);
+
+        const int16_t* w = net.outWeights[bucket];
+
+        int64_t sum = int64_t(screluDot(us, w)) + screluDot(them, w + H);
+        sum /= QA;
+        sum += net.outBias[bucket];
+        return static_cast<int>(sum * SCALE / (QA * QB));
+    }
+#else
+
+    void addRow(int16_t* acc, const int16_t* row){ for(int i = 0; i < H; i++) acc[i] += row[i]; }
+    void subRow(int16_t* acc, const int16_t* row){ for(int i = 0; i < H; i++) acc[i] -= row[i]; }
+   void addSub(const int16_t* parent, int16_t* child, const int16_t* a0, const int16_t* s0){
+    for(int i = 0; i < H; i++) child[i] = parent[i] + a0[i] - s0[i];
+}
+void addSubSub(const int16_t* parent, int16_t* child, const int16_t* a0, const int16_t* s0, const int16_t* s1){
+    for(int i = 0; i < H; i++) child[i] = parent[i] + a0[i] - s0[i] - s1[i];
+}
+void addAddSubSub(const int16_t* parent, int16_t* child, const int16_t* a0, const int16_t* a1, const int16_t* s0, const int16_t* s1){
+    for(int i = 0; i < H; i++) child[i] = parent[i] + a0[i] + a1[i] - s0[i] - s1[i];
+}
+    int evaluate(AccEntry* stack, int top, const Board& b, FinnyTable& ft){
+         int p = pIdx(b.sideToMove());
+        lazyUpdate(stack, top, WHITE, b, ft);
+        lazyUpdate(stack, top, BLACK, b, ft);
+        const Accumulator& acc = stack[top].acc;
+        int stm = b.sideToMove();
+        int64_t sum = 0;
+        const int16_t* us = acc.v[p];
+        const int16_t* them = acc.v[stm == WHITE ? 1 : 0];
+        int bucket = outputBucket(b);
+        for(int i = 0; i < H; i++){
+            int32_t u = std::clamp<int32_t>(us[i], 0, QA);
+            int32_t t = std::clamp<int32_t>(them[i], 0, QA);
+            sum += u * u * net.outWeights[bucket][i];
+            sum += t * t * net.outWeights[bucket][H + i];
+        }
+        sum /= QA;
+        sum += net.outBias[bucket];
+        return sum * SCALE / (QA * QB);
+    }
+
+#endif
+        void applyPerspective(int p, const Accumulator& parent, Accumulator& child, const Delta& d, const Board& b){
         
         bool mirrored = mirrorOf(b, p);
         int bucket = bucketOf(b, p);
@@ -196,37 +302,27 @@ namespace nnue {
         }
         
     }
-    int evaluate(const Accumulator& acc, int sideToMove, int bucket){
-        const int16_t* us = acc.v[pIdx(sideToMove)];
-        const int16_t* them = acc.v[pIdx(sideToMove == WHITE ? BLACK : WHITE)];
-        const int16_t* w = net.outWeights[bucket];
+    void lazyUpdate(AccEntry* stack, int top, int color, const Board& b, FinnyTable& ft){
+        
+        int pi = pIdx(color);
+        if(stack[top].computed[pi]) return;
 
-        int64_t sum = int64_t(screluDot(us, w)) + screluDot(them, w + H);
-        sum /= QA;
-        sum += net.outBias[bucket];
-        return static_cast<int>(sum * SCALE / (QA * QB));
-    }
-#else
-    void addRow(int16_t* acc, const int16_t* row){ for(int i = 0; i < H; i++) acc[i] += row[i]; }
-    void subRow(int16_t* acc, const int16_t* row){ for(int i = 0; i < H; i++) acc[i] -= row[i]; }
-    int evaluate(const Accumulator& acc, int sideToMove, int bucket){
-        const int16_t* us = acc.v[pIdx(sideToMove)];
-        const int16_t* them = acc.v[pIdx(sideToMove == WHITE ? BLACK : WHITE)];
-
-        int64_t sum = 0;
-
-        for(int i = 0; i < H; i++){
-            int32_t u = std::clamp<int32_t>(us[i], 0, QA);
-            int32_t t = std::clamp<int32_t>(them[i], 0, QA);
-            sum += u * u * net.outWeights[bucket][i];
-            sum += t * t * net.outWeights[bucket][H + i];
+        int i = top;
+        while(!stack[i].computed[pi] && !stack[i].needsRefresh[pi]){
+            i--;
         }
-        sum /= QA;
-        sum += net.outBias[bucket];
-        return sum * SCALE / (QA * QB);
-    }
 
-#endif
+        if(!stack[i].computed[pi]){
+            refreshFromFinny(b, ft, stack[top].acc, color);
+            stack[top].computed[pi] = true;
+            return;
+        }
+        
+        for(int j = i; j < top; j++){
+            applyPerspective(color, stack[j].acc, stack[j + 1].acc, stack[j + 1].delta, b);
+            stack[j + 1].computed[pi] = true;
+        }
+    }
     void refreshFromFinny(const Board& b, FinnyTable& ft, Accumulator& out, int p){
         bool mirrored = mirrorOf(b, p);
         int bucket = bucketOf(b, p);
@@ -313,14 +409,18 @@ namespace nnue {
     __asm__(".section __TEXT,__const\n"
             ".p2align 6\n"
             "_net_begin:\n"
-            ".incbin \"nets/net512k4.bin\"\n"
+            ".incbin \"nets/net512_hm_440m.bin\"\n"
             "_net_end:\n"
             ".text\n");
 #else
     namespace {
+    #if defined(__INTELLISENSE__)
+    alignas(64) const unsigned char EMBEDDED[1] = {};
+    #else
     alignas(64) const unsigned char EMBEDDED[] = {
-        #embed "../nets/net512k4.bin"
+        #embed "../nets/net512_hm_440m.bin"
     };
+    #endif
     }
 #endif
 
@@ -334,7 +434,9 @@ void loadEmbedded() {
     }
     const unsigned char* p = NET_BEGIN;
 #else
+#if !defined(__INTELLISENSE__)
     static_assert(sizeof(EMBEDDED) == (used + 63) / 64 * 64, "network file does not match H");
+#endif
     const unsigned char* p = EMBEDDED;
 #endif
     auto read = [&](void* dst, size_t n){ std::memcpy(dst, p, n); p += n; };

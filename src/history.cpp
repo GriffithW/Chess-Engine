@@ -6,7 +6,7 @@
     int History::correctEval(int rawEval){
         int c = (board.sideToMove() == WHITE) ? 0 : 1;
         int corr = corrHist[c][board.pawnKey() & (CORR_SIZE - 1)];
-        return rawEval + corr / CORR_GRAIN;
+        return std::clamp(rawEval + corr / CORR_GRAIN, -TB_WIN_SCORE + 1, TB_WIN_SCORE - 1);
     }
 
     void History::updateCorrection(int depth, int bestScore, int rawEval){
@@ -66,13 +66,7 @@
         if((ss - 2)->piece >= 0) gravity(contHist[(ss - 2)->piece][(ss - 2)->to][piece][m.to], bonus);
     }
 
-        int History::scoreMoveQ(const Move& m, const Move& ttMove) const {
-        if(m == ttMove) return 1000;
-        if((m.flag & PROMOTION) && m.promotion == QUEEN) return 200;
-        if(!(m.flag & CAPTURE)) return 0;
-        int victim = (m.flag & EN_PASSANT) ? PAWN : board.pieceAt(m.to);
-        return 100 + victim * 10 - board.pieceAt(m.from);
-    }
+        
 
     void History::clearHistory(){
         std::memset(contHist, 0, sizeof(contHist));
