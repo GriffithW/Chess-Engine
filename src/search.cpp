@@ -356,9 +356,9 @@ constexpr int INF  = 1'000'000;
 
 
         //reverse futility pruning
-        
+        int rfpDepth = depth + (ss->ttPv && P.useRfpTtPv);
         if(!excluding && !pvNode && ply > 0 && depth <= 8 && !inCheck && std::abs(beta) < MATE - 1000 
-            && eval - P.rfpMargin * depth + P.rfpImproving * improving >= beta){
+            && eval - P.rfpMargin * rfpDepth + P.rfpImproving * improving >= beta){
             return beta;
         }
 
