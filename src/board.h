@@ -6,6 +6,8 @@
 #include <random>
 #include "nnue.h"
 #include "zobrist.h"
+#include <array>
+
 struct UndoInfo {
     int captured;      
     int castling;
@@ -13,6 +15,7 @@ struct UndoInfo {
     int halfmoveClock;
     uint64_t hash;
     uint64_t pawnHash;
+    std::array<uint64_t, 2> nonPawnHash;
     Bitboard checkers;
     bool operator==(const UndoInfo&) const = default;
 };
@@ -68,6 +71,7 @@ public:
 
     uint64_t hashKey() const {return hash;}
     uint64_t pawnKey() const {return pawnHash;}
+    uint64_t nonPawnKey(int color) const { return nonPawnHash[color - WHITE]; }
     uint64_t computeHash();
     bool epCapturable(int sq, int by) const;
     bool isRepetition() const;
@@ -99,7 +103,7 @@ private:
     int accTop = 0;
     bool updateNNUE = true;
     Bitboard checkers;
-
+    std::array<uint64_t, 2> nonPawnHash{};
     uint64_t hash = 0;
     int pieceOn[64]{};
     uint64_t bitboards[8] = {};
@@ -117,10 +121,10 @@ private:
         pieceOn[pos] = type;
         hash ^= zobrist::PIECE_KEYS[color - WHITE][type][pos];
         if(type == PAWN) pawnHash ^= zobrist::PIECE_KEYS[color - WHITE][type][pos];
-        
-        if(updateNNUE) accStack[accTop].delta.addPiece(color, type, pos);
+        else if(type != KING) nonPawnHash[color - WHITE] ^= zobrist::PIECE_KEYS[color - WHITE][type][pos];
 
-       
+        if(updateNNUE) accStack[accTop].delta.addPiece(color, type, pos);
+    
     }
 
     void putPieceLoad(int type, int color, int pos){
@@ -129,6 +133,7 @@ private:
         pieceOn[pos] = type;
         hash ^= zobrist::PIECE_KEYS[color - WHITE][type][pos];
         if(type == PAWN) pawnHash ^= zobrist::PIECE_KEYS[color - WHITE][type][pos];
+        else if(type != KING) nonPawnHash[color - WHITE] ^= zobrist::PIECE_KEYS[color - WHITE][type][pos];
     }
 
 
@@ -149,7 +154,7 @@ private:
         clearBit(bitboards[color], pos);
         pieceOn[pos] = NO_PIECE;
         if(type == PAWN) pawnHash ^= zobrist::PIECE_KEYS[color - WHITE][type][pos];
-        
+        else if(type != KING) nonPawnHash[color - WHITE] ^= zobrist::PIECE_KEYS[color - WHITE][type][pos];
         if(updateNNUE) accStack[accTop].delta.subPiece(color, type, pos);
         
     }

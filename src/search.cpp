@@ -145,6 +145,15 @@ constexpr int INF  = 1'000'000;
         R = std::clamp(R / 1024, 0, newDepth - 1);
         return R;
     }
+
+    int Searcher::lmrCaptureReduction(int depth, int newDepth, int legal, bool pvNode, bool cutNode, int captHist){
+        const auto& P = search::params;
+        int R = LMR_CAPTURE_TABLE[std::min(depth, 63)][std::min(legal, 255)];
+        R -= captHist * 1024 / P.lmrCaptHistDiv;
+        R += cutNode * P.lmrCut;
+        R -= pvNode * P.lmrPv;
+        return std::clamp(R / 1024, 0, newDepth - 1);
+    }
     Searcher::SingularResult Searcher::singularExtension(const TTProbe& tt, int depth, int beta, int ply, bool pvNode, StackEntry* ss, bool cutNode){
         
         SingularResult r;
@@ -397,8 +406,14 @@ constexpr int INF  = 1'000'000;
             if (legal > 0 && ply > 0 && !pvNode && alpha > -MATE + 1000 && depth <= 8 && !inCheck && !board.seeGE(m, threshhold)){
                     continue;
                 }
-
-            bool givesCheck = quiet && moveGivesCheck(m);
+            
+            bool badNoisy = P.useCaptureLMR && !quiet && picker.getStage() == MovePicker::BAD_NOISY;
+            int captHistScore = 0;
+            if(badNoisy){
+                int victim = m.flag & EN_PASSANT ? PAWN : board.pieceAt(m.to);
+                captHistScore = hist.getCaptHist(board.pieceAt(m.from), board.sideToMove(), m.to, victim);
+            }
+            bool givesCheck = (quiet || badNoisy) && moveGivesCheck(m);
 
             int histScore = quiet ? hist.quietScore(m, ss) : 0;
 
@@ -450,8 +465,13 @@ constexpr int INF  = 1'000'000;
             }else{
                 
                 int R = 0;
-                if(depth >= 3 && legal > 3 && quiet && !inCheck && !givesCheck){
-                    R = lmrReduction(depth, newDepth, legal, pvNode, improving, histScore, cutNode);
+                if(depth >= 3 && legal > 3 && !inCheck && !givesCheck){
+                    if(quiet)
+                        R = lmrReduction(depth, newDepth, legal, pvNode, improving, histScore, cutNode);
+                    else if(badNoisy){
+                        int victim = m.flag & EN_PASSANT ? PAWN : board.pieceAt(m.to);
+                        R = lmrCaptureReduction(depth, newDepth, legal, pvNode, cutNode, captHistScore);
+                    }
                 }
 
                 score = -negamax(newDepth - R, -alpha - 1, -alpha, ply + 1, true);

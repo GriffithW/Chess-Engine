@@ -202,6 +202,7 @@ bool Board::loadBoardFromFEN(const std::string& fen){
     std::fill(std::begin(pieceOn), std::end(pieceOn), -1);
     hash = 0;
     pawnHash = 0;
+    nonPawnHash = {};
     for(auto& n : bitboards)
         n = 0;
 
@@ -437,6 +438,7 @@ bool Board::epCapturable(int sq, int by) const {
 void Board::copyFrom(const Board& b){
     finny = b.finny;
     pawnHash = b.pawnHash;
+    nonPawnHash = b.nonPawnHash;
     accStack[0] = b.accStack[b.accTop];
     accTop = 0;
     updateNNUE = b.updateNNUE;
@@ -470,7 +472,7 @@ void Board::makeMove(Move move){
     bool mirroredBefore = nnue::mirrorOf(*this, stm);
     hashHistory.push_back(hash);
     int piece = pieceAt(move.from);
-    UndoInfo info = {-1, castling, epSquare, halfmoveClock, hash, pawnHash, checkers};
+    UndoInfo info = {-1, castling, epSquare, halfmoveClock, hash, pawnHash, nonPawnHash, checkers};
 
     if(epSquare != -1) hash ^= zobrist::EP_KEYS[epSquare % 8];
 
@@ -564,6 +566,7 @@ void Board::unmakeMove(Move move){
     epSquare = info.epSquare;
     hash = info.hash;
     pawnHash = info.pawnHash;
+    nonPawnHash = info.nonPawnHash;
     updateNNUE = true;
     checkers = info.checkers;
 }

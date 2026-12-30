@@ -5,18 +5,26 @@
     
     int History::correctEval(int rawEval){
         int c = (board.sideToMove() == WHITE) ? 0 : 1;
-        int corr = corrHist[c][board.pawnKey() & (CORR_SIZE - 1)];
-        return std::clamp(rawEval + corr / CORR_GRAIN, -TB_WIN_SCORE + 1, TB_WIN_SCORE - 1);
+        const auto& P = search::params;
+        int pawn = corrHist[c][board.pawnKey() & (CORR_SIZE - 1)];
+        int np = nonPawnCorrHist[c][0][board.nonPawnKey(WHITE) & (CORR_SIZE - 1)]
+               + nonPawnCorrHist[c][1][board.nonPawnKey(BLACK) & (CORR_SIZE - 1)];
+        int corr = pawn * P.corrPawnWeight + np * P.corrNonPawnWeight;
+        return std::clamp(rawEval + corr / (CORR_GRAIN * 100), -TB_WIN_SCORE + 1, TB_WIN_SCORE - 1);
     }
-
+    
     void History::updateCorrection(int depth, int bestScore, int rawEval){
         int c = (board.sideToMove() == WHITE) ? 0 : 1;
-        int& entry = corrHist[c][board.pawnKey() & (CORR_SIZE - 1)];
-
         int diff = (bestScore - rawEval) * CORR_GRAIN;
         int weight = std::min(depth + 1, search::params.corrWeightMax);
-        entry = (entry * (256 - weight) + diff * weight) / 256;
-        entry = std::clamp(entry, -CORR_MAX, CORR_MAX);
+
+        auto update = [&](int& e){
+            e = (e * (256 - weight) + diff * weight) / 256;
+            e = std::clamp(e, -CORR_MAX, CORR_MAX);
+        };
+        update(corrHist[c][board.pawnKey() & (CORR_SIZE - 1)]);
+        update(nonPawnCorrHist[c][0][board.nonPawnKey(WHITE) & (CORR_SIZE - 1)]);
+        update(nonPawnCorrHist[c][1][board.nonPawnKey(BLACK) & (CORR_SIZE - 1)]);
     }
 
     int History::getCaptHist(int piece, int color, int to, int victim) const {
@@ -70,7 +78,8 @@
 
     void History::clearHistory(){
         std::memset(contHist, 0, sizeof(contHist));
-    std::memset(captHist, 0, sizeof(captHist));
-    std::memset(history,  0, sizeof(history));
-    std::memset(corrHist, 0, sizeof(corrHist));
+        std::memset(captHist, 0, sizeof(captHist));
+        std::memset(history,  0, sizeof(history));
+        std::memset(corrHist, 0, sizeof(corrHist));
+        std::memset(nonPawnCorrHist, 0, sizeof(nonPawnCorrHist));
     }

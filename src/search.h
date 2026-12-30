@@ -27,6 +27,8 @@ struct SharedState {
 };
 
 inline int LMR_TABLE[64][256];
+inline int LMR_CAPTURE_TABLE[64][256];
+
 namespace search {
         
     #define SEARCH_PARAMS(X) \
@@ -51,6 +53,9 @@ namespace search {
         X(lmrPv, "LmrPv", 1024,  0,  2048) \
         X(lmrImproving, "LmrImproving", 1024,  0,  2048) \
         X(lmrHistDiv, "LmrHistDiv", 8192,  4096,  16384) \
+        X(lmrCaptBase, "LmrCaptBase", 20, 0, 150) \
+        X(lmrCaptDiv, "LmrCaptDiv", 335, 150, 500) \
+        X(lmrCaptHistDiv, "LmrCaptHistDiv", 8192, 2048, 32768) \
         X(lmrCut, "LmrCut", 1024,  0,  4096) \
         X(rfpImproving, "RfpImproving", 90,  0,  160) \
         X(nmpDepthDiv, "NmpDepthDiv", 3,  2,  6) \
@@ -69,6 +74,8 @@ namespace search {
         X(captOrderDiv, "CaptOrderDiv", 8,  2,  32) \
         X(captSeeDiv, "CaptSeeDiv", 64,  16,  256) \
         X(corrWeightMax, "CorrWeightMax", 16,  8,  32) \
+        X(corrPawnWeight, "CorrPawnWeight", 100, 10, 200) \
+        X(corrNonPawnWeight, "CorrNonPawnWeight", 0, 0, 200) \
         X(aspGrowth, "AspGrowth", 200,  130,  300) 
 
     struct SearchParams {
@@ -79,12 +86,14 @@ namespace search {
         bool useRazoring = false;
         bool useExtensions = true;
         bool useHistoryPruning = true;
+        bool useCaptureLMR = false;
     };
     inline SearchParams params;
     inline void initLMR(){
         for(int d = 1; d < 64; d++){
             for(int m = 1; m < 256; m++){
                 LMR_TABLE[d][m] = static_cast<int>(1024 * (search::params.lmrBase / 100.0 + std::log(d) * std::log(m) / (search::params.lmrDivisor / 100.0)));
+                LMR_CAPTURE_TABLE[d][m] = static_cast<int>(1024 * (search::params.lmrCaptBase / 100.0 + std::log(d) * std::log(m) / (search::params.lmrCaptDiv / 100.0)));
             }
         }
     }
@@ -134,5 +143,6 @@ class Searcher {
         struct SingularResult {int extension = 0; bool cutoff = false; };
         SingularResult singularExtension(const TTProbe& tt, int depth, int beta, int ply, bool pvNode, StackEntry* ss, bool cutNode);
         int lmrReduction(int depth, int newDepth, int legal, bool pvNode, bool improving, int histScore, bool cutNode);
+        int lmrCaptureReduction(int depth, int newDepth, int legal, bool pvNode, bool cutNode, int captHist);
 };
 
