@@ -483,8 +483,9 @@ constexpr int INF  = 1'000'000;
                 score = -negamax(newDepth - R, -alpha - 1, -alpha, ply + 1, true);
 
                 if( score > alpha && R > 0){
-                    // bool deeper = score > best + P.deeperMargin;
-                    // bool shallower = score < best + newDepth;
+                    bool deeper = score > bestScore + P.deeperMargin + 2 * newDepth;
+                    bool shallower = score < bestScore + 8;
+                    newDepth += deeper - shallower;
                     score = -negamax(newDepth, -alpha - 1, -alpha, ply + 1, !cutNode);
                 }
                 if(score > alpha && score < beta)
