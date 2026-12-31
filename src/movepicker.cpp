@@ -39,7 +39,7 @@ Move MovePicker::next(){
                     if (!qs && !(m.flag & PROMOTION) && 
                     !board.seeGE(m, -hist.getCaptHist(board.pieceAt(m.from), board.sideToMove(), 
                     m.to, m.flag & EN_PASSANT ? PAWN : board.pieceAt(m.to)) / search::params.captSeeDiv)) 
-                        { bad[badCount++] = m; continue;}
+                        { noisy[badCount++] = m; continue;}
                     return m;
                 }
                 stage = KILLER1;
@@ -76,7 +76,7 @@ Move MovePicker::next(){
                 [[fallthrough]];
             case BAD_NOISY:
                 if(qs && skip) { stage = DONE; return Move{}; }
-                if (badIdx < badCount) return bad[badIdx++];
+                if (badIdx < badCount) return noisy[badIdx++];
                 stage = DONE;
                 [[fallthrough]];
 

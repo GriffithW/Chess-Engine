@@ -14,9 +14,9 @@ TranspositionTable::~TranspositionTable(){
 namespace ttLayout{
     constexpr int TO_SHIFT = 0, FROM_SHIFT = 6, FLAG_PROMO_SHIFT = 12;
     constexpr int SCORE_SHIFT = 16, EVAL_SHIFT = 32, DEPTH_SHIFT = 48;
-    constexpr int BOUND_SHIFT = 56, AGE_SHIFT = 58;
+    constexpr int BOUND_SHIFT = 56, AGE_SHIFT = 58, PV_SHIFT = 63;
     constexpr int DEPTH_OFFSET = 8;
-    static_assert(ttLayout::AGE_SHIFT + 6 <= 64);
+    static_assert(ttLayout::PV_SHIFT + 1 <= 64);
 };
 
 void TranspositionTable::resize(int mb){
@@ -68,7 +68,8 @@ static Move decodeMove(uint16_t raw) {
          | (int64_t(uint16_t(int16_t(std::max(e.eval, INT16_MIN))))             << ttLayout::EVAL_SHIFT)
          | (uint64_t(uint8_t(e.depth + ttLayout::DEPTH_OFFSET)) << ttLayout::DEPTH_SHIFT)
          | (uint64_t((e.bound) & 3)                             << ttLayout::BOUND_SHIFT)
-         | (uint64_t(age & 63)                                  << ttLayout::AGE_SHIFT);
+         | (uint64_t(age & 31)                                  << ttLayout::AGE_SHIFT)
+         | (uint64_t(e.pvNode) & 1)                             << ttLayout::PV_SHIFT;
 }
 
 static TTEntry unpackData(uint64_t key, uint64_t d){
@@ -79,11 +80,12 @@ static TTEntry unpackData(uint64_t key, uint64_t d){
     eval = eval == INT16_MIN ? NO_EVAL : eval;
     int depth   = int((d >> ttLayout::DEPTH_SHIFT) & 0xFF) - ttLayout::DEPTH_OFFSET;
     Bound bound = Bound((d >> ttLayout::BOUND_SHIFT) & 3);
-    return {key, m, score, eval, depth, bound};
+    bool pvNode = bool((d >> ttLayout::PV_SHIFT) & 1);
+    return {key, m, score, eval, depth, bound, pvNode};
 }
 
 static int depthOf(uint64_t d){ return int((d >> ttLayout::DEPTH_SHIFT) & 0xFF) - ttLayout::DEPTH_OFFSET; }
-static uint8_t ageOf(uint64_t d) { return (d >> ttLayout::AGE_SHIFT) & 63; }
+static uint8_t ageOf(uint64_t d) { return (d >> ttLayout::AGE_SHIFT) & 31; }
 static Bound boundOf(uint64_t d) { return Bound((d >> ttLayout::BOUND_SHIFT) & 3); }
 
 
@@ -95,7 +97,7 @@ void TranspositionTable::push(TTEntry entry, uint64_t hash) {
     const uint16_t k = keyOf(hash);
 
     auto worth = [&](uint64_t d){
-        int relAge = (age - ageOf(d)) & 63;
+        int relAge = (age - ageOf(d)) & 31;
         return depthOf(d) - 8 * relAge;
     };
 
@@ -107,7 +109,7 @@ void TranspositionTable::push(TTEntry entry, uint64_t hash) {
             TTEntry old = unpackData(hash, oldData);
             if(!(entry.depth >= old.depth - 3 || entry.bound == EXACT)){
                 if(ageOf(oldData) != age){
-                    constexpr uint64_t AGE_MASK = uint64_t(63) << ttLayout::AGE_SHIFT;
+                    constexpr uint64_t AGE_MASK = uint64_t(31) << ttLayout::AGE_SHIFT;
                     uint64_t refreshed = (oldData & ~AGE_MASK) | (uint64_t(age) << ttLayout::AGE_SHIFT);
                     c.data[i].store(refreshed, std::memory_order_relaxed);
                 }
@@ -143,8 +145,8 @@ TTProbe TranspositionTable::probeTT(uint64_t hash, int ply) const{
         uint64_t data = c.data[i].load(std::memory_order_relaxed);
         if(data == 0) continue;
         const auto e = unpackData(hash, data);
-        if(e.bound == NONE) return {false, Move{}, NO_SCORE, e.eval, NO_DEPTH, NONE};
-        return {true, e.best, scoreFromTT(e.score, ply), e.eval, e.depth, e.bound};       
+        if(e.bound == NONE) return {false, Move{}, NO_SCORE, e.eval, NO_DEPTH, NONE, e.pvNode};
+        return {true, e.best, scoreFromTT(e.score, ply), e.eval, e.depth, e.bound, e.pvNode};       
     }
     return {};
 }

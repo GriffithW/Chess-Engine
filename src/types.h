@@ -37,6 +37,7 @@ struct TTProbe {
     int eval = NO_EVAL;
     int depth = 0;
     Bound bound = EXACT;
+    bool pvNode = false;
 };
 
 struct TTEntry {
@@ -46,6 +47,7 @@ struct TTEntry {
             int eval;
             int depth;
             Bound bound;
+            bool pvNode;
         };
         
 
@@ -58,6 +60,7 @@ struct StackEntry {
         Move excluded{};
         Move killers[2] {};
         bool nullMove = false;
+        bool ttPv = false;
 };
 struct SearchLimits { int softMs = 0, hardMs = 0, depth = MAX_PLY; uint64_t softNodes = 0; uint64_t hardNodes = 0; bool silent = false;};
 struct SearchResult { Move best{}; int score = 0; int depth = 0; uint64_t nodes = 0; Move ponder{};};

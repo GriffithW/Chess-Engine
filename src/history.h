@@ -12,8 +12,8 @@ class History {
         History(const Board& b) : board(b) {clearHistory();}
         int quietScore(Move m, const StackEntry* ss) const;
         void clearHistory();
-        void updateCorrection(int depth, int bestScore, int rawEval);
-        int correctEval(int rawEval);
+        void updateCorrection(int depth, int bestScore, int rawEval, int piece, int to);
+        int correctEval(int rawEval, int piece, int to);
         int noisyScore(Move m) const;
         void updateQuietStats(Move m, int bonus, StackEntry* ss);
         void updateCaptHist(Move m, int bonus);
@@ -26,4 +26,5 @@ class History {
         int history[2][64][64]{};
         int corrHist[2][CORR_SIZE]{};
         int nonPawnCorrHist[2][2][CORR_SIZE]{};
+        int contCorrHist[12][64];
 };

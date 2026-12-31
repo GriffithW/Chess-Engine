@@ -29,7 +29,7 @@ class TranspositionTable{
         void push(TTEntry entry, uint64_t hash);
         bool empty() const {return count == 0;}
         void clear();
-        void newSearch(){age = (age + 1) & 63;}
+        void newSearch(){age = (age + 1) & 31;}
         TTProbe probeTT(uint64_t, int ply) const;
         int hashfull() const;
     private:

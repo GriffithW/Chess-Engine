@@ -30,7 +30,6 @@ class MovePicker {
         int noisyScores[256], quietScores[256];
         int idx = 0;
         bool qs = false;
-        Move bad[256];
         int badCount = 0, badIdx = 0;
         
         bool alreadyTried(Move m) const {return m == ttMove || m == killer1 || m == killer2; }

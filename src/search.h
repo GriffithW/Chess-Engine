@@ -55,8 +55,10 @@ namespace search {
         X(lmrHistDiv, "LmrHistDiv", 8192,  4096,  16384) \
         X(lmrCaptBase, "LmrCaptBase", 20, 0, 150) \
         X(lmrCaptDiv, "LmrCaptDiv", 335, 150, 500) \
+        X(lmrTtPv, "LmrTtPv", 1024, 0, 4096) \
         X(lmrCaptHistDiv, "LmrCaptHistDiv", 8192, 2048, 32768) \
         X(lmrCut, "LmrCut", 1024,  0,  4096) \
+        X(deeperMargin, "DeeperMargin", 50, 0, 200) \
         X(rfpImproving, "RfpImproving", 90,  0,  160) \
         X(nmpDepthDiv, "NmpDepthDiv", 3,  2,  6) \
         X(nmpEvalDiv, "NmpEvalDiv", 200,  100,  400) \
@@ -76,6 +78,7 @@ namespace search {
         X(corrWeightMax, "CorrWeightMax", 16,  8,  32) \
         X(corrPawnWeight, "CorrPawnWeight", 100, 10, 200) \
         X(corrNonPawnWeight, "CorrNonPawnWeight", 0, 0, 200) \
+        X(corrContWeight, "CorrContWeight", 0, 0, 200) \
         X(aspGrowth, "AspGrowth", 200,  130,  300) 
 
     struct SearchParams {
@@ -87,6 +90,8 @@ namespace search {
         bool useExtensions = true;
         bool useHistoryPruning = true;
         bool useCaptureLMR = false;
+        bool useRfpTtPv = true;
+        bool useExtTtPv = false;
     };
     inline SearchParams params;
     inline void initLMR(){
@@ -131,7 +136,7 @@ class Searcher {
         std::string scoreToUci(int score);
         bool moveGivesCheck(Move m);
         bool isQuiet(Move m) const;
-        void storeTT(uint64_t key, Move m, int score, int eval, int ply, int depth, Bound b);
+        void storeTT(uint64_t key, Move m, int score, int eval, int ply, int depth, Bound b, bool pv);
         void storeKiller(StackEntry* ss, Move m);
         bool ttCutoff(const TTProbe& tt, int depth, int alpha, int beta, int& out);
         int quiescence(int alpha, int beta, int ply);
@@ -142,7 +147,7 @@ class Searcher {
 
         struct SingularResult {int extension = 0; bool cutoff = false; };
         SingularResult singularExtension(const TTProbe& tt, int depth, int beta, int ply, bool pvNode, StackEntry* ss, bool cutNode);
-        int lmrReduction(int depth, int newDepth, int legal, bool pvNode, bool improving, int histScore, bool cutNode);
-        int lmrCaptureReduction(int depth, int newDepth, int legal, bool pvNode, bool cutNode, int captHist);
+        int lmrReduction(int depth, int newDepth, int legal, bool pvNode, bool improving, int histScore, bool cutNode, bool ttPv);
+        int lmrCaptureReduction(int depth, int newDepth, int legal, bool pvNode, bool cutNode, int captHist, bool ttPv);
 };
 
