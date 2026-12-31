@@ -646,6 +646,14 @@ constexpr int INF  = 1'000'000;
             res.nodes = shared.totalNodes();
         }
         res.ponder = (best == prevBest) ? ponderMove : Move{};
+        if(id == 0 && res.ponder == Move{} && !(best != Move{})){
+            board.makeMove(best);
+            auto tt = table->probeTT(board.hashKey(), 0);
+            if(tt.hit && board.isPsuedoLegal(tt.move) && board.isLegal(tt.move)){
+                res.ponder = tt.move;
+            }
+            board.unmakeMove(best);
+        }
         res.best = best;
         res.score = lastScore;
         res.depth = info.completedDepth;

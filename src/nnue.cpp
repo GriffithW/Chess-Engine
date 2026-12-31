@@ -143,21 +143,24 @@ namespace nnue {
         }
     }
 
-    int64_t screluDot(const int16_t* acc, const int16_t* weights){
+    int64_t screluDot(const int16_t* us, const int16_t* them, const int16_t* weights){
         const __m256i zero = _mm256_setzero_si256();
         const __m256i qa = _mm256_set1_epi16(QA);
-        __m256i s0 = _mm256_setzero_si256(), s1 = s0;
+
+        auto step = [&](__m256i& s, const int16_t* acc, const int16_t* w){
+            __m256i v = _mm256_load_si256((const __m256i*)acc);
+            v = _mm256_min_epi16(_mm256_max_epi16(v, zero), qa);
+            __m256i vw = _mm256_mullo_epi16(v, _mm256_load_si256((const __m256i*)w));
+            s = _mm256_add_epi32(s, _mm256_madd_epi16(v, vw));
+        };
+        __m256i s0 = zero, s1 = zero, s2 = zero, s3 = zero; 
         for(int i = 0; i < H; i += 32){
-            __m256i a = _mm256_load_si256(reinterpret_cast<const __m256i*>(acc + i));
-            __m256i b = _mm256_load_si256(reinterpret_cast<const __m256i*>(acc + i + 16));
-            a = _mm256_min_epi16(_mm256_max_epi16(a, zero), qa);
-            b = _mm256_min_epi16(_mm256_max_epi16(b, zero), qa);
-            __m256i aw = _mm256_mullo_epi16(a, _mm256_load_si256(reinterpret_cast<const __m256i*>(weights + i)));
-            __m256i bw = _mm256_mullo_epi16(b, _mm256_load_si256(reinterpret_cast<const __m256i*>(weights + i + 16)));
-            s0 = _mm256_add_epi32(s0, _mm256_madd_epi16(aw, a));
-            s1 = _mm256_add_epi32(s1, _mm256_madd_epi16(bw, b));
+            step(s0, us + i, weights + i);
+            step(s1, us + i + 16, weights + i + 16);
+            step(s2, them + i, weights + i + H);
+            step(s3, them + i + 16, weights + i + 16 + H);
         }
-        __m256i sum = _mm256_add_epi32(s0, s1);
+        __m256i sum = _mm256_add_epi32(_mm256_add_epi32(s0, s1), _mm256_add_epi32(s2, s3));
         __m256i lo  = _mm256_cvtepi32_epi64(_mm256_castsi256_si128(sum));
         __m256i hi  = _mm256_cvtepi32_epi64(_mm256_extracti128_si256(sum, 1));
         __m256i s64 = _mm256_add_epi64(lo, hi);
@@ -247,31 +250,31 @@ namespace nnue {
                 vst1q_s16(child + i + 24, v3);
             }
         }
-        int64_t screluDot(const int16_t* acc, const int16_t* weights){
+        int64_t screluDot(const int16_t* us, const int16_t* them, const int16_t* weights){
             const int16x8_t zeros = vdupq_n_s16(0);
             const int16x8_t qa = vdupq_n_s16(QA);
             int32x4_t s0 = vdupq_n_s32(0), s1 = s0, s2 = s0, s3 = s0;
             int32x4_t s4 = s0, s5 = s0, s6 = s0, s7 = s0;
-            for(int i = 0; i < H; i += 32){
-                int16x8_t a = vminq_s16(vmaxq_s16(vld1q_s16(acc + i), zeros), qa);
-                int16x8_t b = vminq_s16(vmaxq_s16(vld1q_s16(acc + i + 8), zeros), qa);
-                int16x8_t c = vminq_s16(vmaxq_s16(vld1q_s16(acc + i + 16), zeros), qa);
-                int16x8_t d = vminq_s16(vmaxq_s16(vld1q_s16(acc + i + 24), zeros), qa);
-                int16x8_t aw = vmulq_s16(vld1q_s16(weights + i), a);
-                int16x8_t bw = vmulq_s16(vld1q_s16(weights + i + 8), b);
-                int16x8_t cw = vmulq_s16(vld1q_s16(weights + i + 16), c);
-                int16x8_t dw = vmulq_s16(vld1q_s16(weights + i + 24), d);
-                s0 = vmlal_s16(s0, vget_low_s16(aw), vget_low_s16(a));
-                s1 = vmlal_high_s16(s1, aw, a);
-                s2 = vmlal_s16(s2, vget_low_s16(bw), vget_low_s16(b));
-                s3 = vmlal_high_s16(s3, bw, b);
-                s4 = vmlal_s16(s4, vget_low_s16(cw), vget_low_s16(c));
-                s5 = vmlal_high_s16(s5, cw, c);
-                s6 = vmlal_s16(s6, vget_low_s16(dw), vget_low_s16(d));
-                s7 = vmlal_high_s16(s7, dw, d);
+            for(int i = 0; i < H; i += 16){
+                int16x8_t us0 = vminq_s16(vmaxq_s16(vld1q_s16(us + i), zeros), qa);
+                int16x8_t us1 = vminq_s16(vmaxq_s16(vld1q_s16(us + i + 8), zeros), qa);
+                int16x8_t them0 = vminq_s16(vmaxq_s16(vld1q_s16(them + i), zeros), qa);
+                int16x8_t them1 = vminq_s16(vmaxq_s16(vld1q_s16(them + i + 8), zeros), qa);
+                int16x8_t usw0 = vmulq_s16(vld1q_s16(weights + i), us0);
+                int16x8_t usw1 = vmulq_s16(vld1q_s16(weights + i + 8), us1);
+                int16x8_t themw0 = vmulq_s16(vld1q_s16(weights + i + H), them0);
+                int16x8_t themw1 = vmulq_s16(vld1q_s16(weights + i + 8 + H), them1);
+                s0 = vmlal_s16(s0, vget_low_s16(usw0), vget_low_s16(us0));
+                s1 = vmlal_high_s16(s1, usw0, us0);
+                s2 = vmlal_s16(s2, vget_low_s16(usw1), vget_low_s16(us1));
+                s3 = vmlal_high_s16(s3, usw1, us1);
+                s4 = vmlal_s16(s4, vget_low_s16(themw0), vget_low_s16(them0));
+                s5 = vmlal_high_s16(s5, themw0, them0);
+                s6 = vmlal_s16(s6, vget_low_s16(themw1), vget_low_s16(them1));
+                s7 = vmlal_high_s16(s7, themw1, them1);
             }
-            return vaddlvq_s32(s0) + vaddlvq_s32(s1) + vaddlvq_s32(s2) + vaddlvq_s32(s3)
-                    + vaddlvq_s32(s4) + vaddlvq_s32(s5) + vaddlvq_s32(s6) + vaddlvq_s32(s7);
+            int32x4_t sum = vaddq_s32(vaddq_s32(vaddq_s32(s0, s1), vaddq_s32(s2, s3)), vaddq_s32(vaddq_s32(s4, s5), vaddq_s32(s6, s7)));
+            return vaddlvq_s32(sum);
         }
     #endif
     #if defined(NNUE_SIMD)
@@ -289,10 +292,10 @@ namespace nnue {
 
         const int16_t* w = net.outWeights[bucket];
 
-        int64_t sum = int64_t(screluDot(us, w)) + screluDot(them, w + H);
-        sum /= QA;
-        sum += net.outBias[bucket];
-        return static_cast<int>(sum * SCALE / (QA * QB));
+        int64_t out = int64_t(screluDot(us, them, w));
+        out /= QA;
+        out += net.outBias[bucket];
+        return static_cast<int>(out * SCALE / (QA * QB));
     }
 #else
 

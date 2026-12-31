@@ -74,7 +74,7 @@ namespace nnue{
     void addSub(const int16_t* parent, int16_t* child, const int16_t* addRow, const int16_t* subRow);
     void applyPerspective(int p, const Accumulator& parent, Accumulator& child, const Delta& d, const Board& b);
     
-    int64_t screluDot(const int16_t* acc, const int16_t* weights);
+    int64_t screluDot(const int16_t* us, const int16_t* them, const int16_t* weights);
     #endif
     void add(Accumulator& acc, int color, int type, int sq, const Board& b);
     void sub(Accumulator& acc, int color, int type, int sq, const Board& b);
