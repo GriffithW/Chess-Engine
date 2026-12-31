@@ -409,17 +409,18 @@ constexpr int INF  = 1'000'000;
             
             bool badNoisy = P.useCaptureLMR && !quiet && picker.getStage() == MovePicker::BAD_NOISY;
             int captHistScore = 0;
+
             if(badNoisy){
                 int victim = m.flag & EN_PASSANT ? PAWN : board.pieceAt(m.to);
                 captHistScore = hist.getCaptHist(board.pieceAt(m.from), board.sideToMove(), m.to, victim);
             }
+
             bool givesCheck = (quiet || badNoisy) && moveGivesCheck(m);
 
             int histScore = quiet ? hist.quietScore(m, ss) : 0;
 
             if(quiet){
                 quietMoves++;
-
 
                 //late move pruning / futility pruning /history pruning
                 if(ply > 0 && !pvNode && !inCheck && !givesCheck && legal > 1 && alpha > -MATE + 1000){
@@ -431,6 +432,7 @@ constexpr int INF  = 1'000'000;
                         picker.skipQuiets();
                         continue;
                     }
+
                     if(P.useHistoryPruning && depth <= 4 && histScore < -P.histPruneMargin * depth)
                         continue;
                 }
@@ -469,7 +471,6 @@ constexpr int INF  = 1'000'000;
                     if(quiet)
                         R = lmrReduction(depth, newDepth, legal, pvNode, improving, histScore, cutNode);
                     else if(badNoisy){
-                        int victim = m.flag & EN_PASSANT ? PAWN : board.pieceAt(m.to);
                         R = lmrCaptureReduction(depth, newDepth, legal, pvNode, cutNode, captHistScore);
                     }
                 }

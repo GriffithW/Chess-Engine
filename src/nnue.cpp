@@ -22,7 +22,6 @@ namespace nnue {
         }
         int rel = (color == perspective) ? 0 : 1;
         return INPUTS * bucket + rel * 384 + type * 64 + sq;
-
     }
 
     bool mirrorOf(const Board& b, int p) { return b.isMirrored(p); }
@@ -387,6 +386,8 @@ void addAddSubSub(const int16_t* parent, int16_t* child, const int16_t* a0, cons
         int bucket = bucketOf(b, p);
         FinnyEntry& e = ft.e[pIdx(p)][bucket][mirrored];
 
+        const int16_t* adds[32]; const int16_t* subs[32];
+        int na = 0, ns = 0;
         for(int c : {WHITE, BLACK}){
             for(int t = PAWN; t <= KING; t++){
                 Bitboard now = b.getPieceType(t, c);
@@ -395,17 +396,60 @@ void addAddSubSub(const int16_t* parent, int16_t* child, const int16_t* a0, cons
                 while(added) {
                     int sq = getLSB(added);
                     clearBit(added, sq); 
-                    addRow(e.acc, net.ftWeights[featureIndex(p, c, t, sq, mirrored, bucket)]);
+                    adds[na++] = net.ftWeights[featureIndex(p, c, t, sq, mirrored, bucket)];
                 }
                 while(removed) {
                     int sq = getLSB(removed);
-                    clearBit(removed, sq); 
-                    subRow(e.acc, net.ftWeights[featureIndex(p, c, t, sq, mirrored, bucket)]);
+                    clearBit(removed, sq);
+                    subs[ns++] = net.ftWeights[featureIndex(p, c, t, sq, mirrored, bucket)];
                 }
                 e.pieces[pIdx(c)][t] = now;
             }
         }
-        std::memcpy(out.v[pIdx(p)], e.acc, sizeof(e.acc));
+
+    int16_t* dst = out.v[pIdx(p)];
+    #if defined(__AVX2__)
+        constexpr int REGS = 8, TILE = REGS * 16;
+        static_assert(H % TILE == 0);
+        for(int base = 0; base < H; base += TILE) {
+            __m256i r[REGS];
+            for(int k = 0; k < REGS; k++) r[k] = _mm256_load_si256((const __m256i*)(e.acc + base + 16 * k));
+            for(int a = 0; a < na; a++){
+                for(int k = 0; k < REGS; k++) r[k] = _mm256_add_epi16(r[k], _mm256_load_si256((const __m256i*)(adds[a] + base + 16 * k)));
+            }
+            for(int s = 0; s < ns; s++){
+                for(int k = 0; k < REGS; k++) r[k] = _mm256_sub_epi16(r[k], _mm256_load_si256((const __m256i*)(subs[s] + base + 16 * k)));
+            }
+            for(int k = 0; k < REGS; k++){
+                _mm256_store_si256((__m256i*)(e.acc + base + 16 * k), r[k]);
+                _mm256_store_si256((__m256i*)(dst + base + 16 * k), r[k]);
+            }
+        }
+    #elif defined(__ARM_NEON)
+        constexpr int REGS = 16, TILE = REGS * 8;
+        static_assert(H % TILE == 0);
+        for(int base = 0; base < H; base += TILE){
+            int16x8_t r[REGS];
+            for(int k = 0; k < REGS; k++) r[k] = vld1q_s16(e.acc + base + 8 * k);
+            for(int a = 0; a < na; a++){
+                for(int k = 0; k < REGS; k++) r[k] = vaddq_s16(r[k], vld1q_s16(adds[a] + base + 8 * k));
+            }
+            for(int s = 0; s < ns; s++){
+                for(int k = 0; k < REGS; k++) r[k] = vsubq_s16(r[k], vld1q_s16(subs[s] + base + 8 * k));
+            }
+            for(int k = 0; k < REGS; k++){
+            vst1q_s16(e.acc + base + 8 * k, r[k]);
+            vst1q_s16(dst + base + 8 * k, r[k]);
+            }
+        } 
+        
+        
+
+    #else
+            for(int a = 0; a < na; a++) addRow(e.acc, adds[a]);
+            for(int s = 0; s < ns; s++) subRow(e.acc, subs[s]);
+            std::memcpy(dst, e.acc, sizeof(e.acc));
+    #endif
     }
     
     void FinnyTable::reset(){
