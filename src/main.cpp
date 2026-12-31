@@ -160,19 +160,16 @@ int main(int argc, char* argv[]){
     zobrist::zobristHashInit();
     
     nnue::loadEmbedded();
-    //auto start = std::chrono::steady_clock::now();
     Board board;
-    //"rnbqkbnr/pppprrpp/8/8/8/8/PPPP4/RNBQK2R w - - 0 1"
-    //"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
-    //r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -
     board.loadBoardFromFEN("rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8");
-    //board.print();
-    if(argc >= 4 && std::string(argv[1]) == "datagen"){
+    
+    if(argc >= 5 && std::string(argv[1]) == "datagen"){
         if(!tb_init("syzygy")) std::cerr << "info string failed to initialize Syzgy\n";
         std::cerr << "TB largest: " << TB_LARGEST << "\n";
         int games = std::stoi(argv[2]);
-        int id    = std::stoi(argv[3]);
-        std::string path = "data/gen_" + std::to_string(id) + ".viri";
+        std::string device = argv[3];
+        int id    = std::stoi(argv[4]);
+        std::string path = "data/gen_" + device + std::to_string(id) + ".viri";
         uint64_t seed = std::chrono::steady_clock::now().time_since_epoch().count() ^ (id * 0x9E3779B97F4A7C15ull);
         Datagen dg;
         dg.genData(games, path, seed);
@@ -188,79 +185,7 @@ int main(int argc, char* argv[]){
         return 0;
     }
 
-
-
-    //std::cout << board.isCheck(WHITE);
-    //std::cout << '\n'; 
-    //printBB(WK_EMPTY);
-    //testMakeUnmake(board, 3);
-    //perftDivide(board, 5);
-
-    //board.print();
-
-    //auto end = std::chrono::steady_clock::now();
-
-    //auto duration = std::chrono::duration_cast<std::chrono::microseconds>(end - start);
     uci::uciLoop();
-    //std::cout << "Elapsed time: " << duration.count() << " microseconds\n";
     return 0;
 }
-
-//cute chess tournament test
-
-// @echo off
-// "C:\Program Files (x86)\Cute Chess\cutechess-cli.exe" ^
-//   -engine name=new  cmd=versions\engine_v12.exe ^
-//   -engine name=base cmd=versions\engine_v11_TUNED.exe ^
-//   -each proto=uci tc=8+0.08 option.Hash=32 "option.Move Overhead=50" ^
-//   -openings file=C:\Users\Gargl\workspace\engines\books\8moves_v3.pgn format=pgn order=random ^
-//   -repeat -games 2 -rounds 20000 ^
-//   -sprt elo0=0 elo1=5 alpha=0.05 beta=0.05 ^
-//   -concurrency 8 -recover -ratinginterval 20 ^
-//   -pgnout sprt_games.pgn
-// pause
-
-
-// @echo off
-// "C:\Program Files (x86)\Cute Chess\cutechess-cli.exe" ^
-//   -engine name=new  cmd=versions\engine_v11_TUNED.exe ^
-//   -engine name=sf2750 cmd=versions\stockfish.exe option.UCI_LimitStrength=true option.UCI_Elo=2750 ^
-//   -each proto=uci tc=8+0.08 option.Hash=32 "option.Move Overhead=50" ^
-//   -openings file=C:\Users\Gargl\workspace\engines\books\8moves_v3.pgn format=pgn order=random ^
-//   -repeat -games 2 -rounds 20000 ^
-//   -sprt elo0=0 elo1=5 alpha=0.05 beta=0.05 ^
-//   -concurrency 8 -recover -ratinginterval 20 ^
-//   -pgnout sf_games.pgn
-// pause
-
-// Score of new vs sf2600: 128 - 84 - 38  [0.588] 250
-// ...      new playing White: 64 - 40 - 21  [0.596] 125
-// ...      new playing Black: 64 - 44 - 17  [0.580] 125
-// ...      White vs Black: 108 - 104 - 38  [0.508] 250
-// Elo difference: 61.8 +/- 40.3, LOS: 99.9 %, DrawRatio: 15.2 %
-// SPRT: llr 0 (0.0%), lbound -inf, ubound inf
-
-// Player: new
-//    "Draw by 3-fold repetition": 8
-//    "Draw by fifty moves rule": 19
-//    "Draw by insufficient mating material": 10
-//    "Draw by stalemate": 1
-//    "Loss: Black mates": 40
-//    "Loss: White mates": 44
-//    "Win: Black mates": 64
-//    "Win: White mates": 64
-// Player: sf2600
-
-
-// cp "C:/Users/Gargl/AppData/Local/Temp/claude/s/911831990668/scratchpad/fix.awk" tools/fix_data.awk
-// cat data/gen_*.txt | tr -d '\r' | awk -f tools/fix_data.awk > data/all.txt
-
-
-//-march=native
-
-
-// 21..34 | ForEach-Object {
-//     Start-Process versions\engine_v12DATAGEN.exe -ArgumentList "datagen 1000000 $_" -WorkingDirectory $PWD -WindowStyle Hidden
-// }
-
 

@@ -424,17 +424,18 @@ constexpr int INF  = 1'000'000;
             
             bool badNoisy = P.useCaptureLMR && !quiet && picker.getStage() == MovePicker::BAD_NOISY;
             int captHistScore = 0;
+
             if(badNoisy){
                 int victim = m.flag & EN_PASSANT ? PAWN : board.pieceAt(m.to);
                 captHistScore = hist.getCaptHist(board.pieceAt(m.from), board.sideToMove(), m.to, victim);
             }
+
             bool givesCheck = (quiet || badNoisy) && moveGivesCheck(m);
 
             int histScore = quiet ? hist.quietScore(m, ss) : 0;
 
             if(quiet){
                 quietMoves++;
-
 
                 //late move pruning / futility pruning /history pruning
                 if(ply > 0 && !pvNode && !inCheck && !givesCheck && legal > 1 && alpha > -MATE + 1000){
@@ -447,6 +448,7 @@ constexpr int INF  = 1'000'000;
                         picker.skipQuiets();
                         continue;
                     }
+
                     if(P.useHistoryPruning && depth <= 4 && histScore < -P.histPruneMargin * depth)
                         continue;
                 }
@@ -672,6 +674,14 @@ constexpr int INF  = 1'000'000;
             res.nodes = shared.totalNodes();
         }
         res.ponder = (best == prevBest) ? ponderMove : Move{};
+        if(id == 0 && res.ponder == Move{} && !(best != Move{})){
+            board.makeMove(best);
+            auto tt = table->probeTT(board.hashKey(), 0);
+            if(tt.hit && board.isPsuedoLegal(tt.move) && board.isLegal(tt.move)){
+                res.ponder = tt.move;
+            }
+            board.unmakeMove(best);
+        }
         res.best = best;
         res.score = lastScore;
         res.depth = info.completedDepth;

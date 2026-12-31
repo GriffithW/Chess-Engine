@@ -22,7 +22,6 @@ namespace nnue {
         }
         int rel = (color == perspective) ? 0 : 1;
         return INPUTS * bucket + rel * 384 + type * 64 + sq;
-
     }
 
     bool mirrorOf(const Board& b, int p) { return b.isMirrored(p); }
@@ -58,50 +57,110 @@ namespace nnue {
         }
     }
     void addSub(const int16_t* parent, int16_t* child, const int16_t* addRow, const int16_t* subRow){
-        for(int i = 0; i < H; i += 16){
-            __m256i v = _mm256_load_si256(reinterpret_cast<const __m256i*>(parent + i));
-            v = _mm256_add_epi16(v, _mm256_load_si256(reinterpret_cast<const __m256i*>(addRow + i)));
-            v = _mm256_sub_epi16(v, _mm256_load_si256(reinterpret_cast<const __m256i*>(subRow + i)));
-            _mm256_store_si256(reinterpret_cast<__m256i*>(child + i), v);
+        for(int i = 0; i < H; i += 64){
+            __m256i v0 = _mm256_load_si256(reinterpret_cast<const __m256i*>(parent + i));
+            __m256i v1 = _mm256_load_si256(reinterpret_cast<const __m256i*>(parent + i + 16));
+            __m256i v2 = _mm256_load_si256(reinterpret_cast<const __m256i*>(parent + i + 32));
+            __m256i v3 = _mm256_load_si256(reinterpret_cast<const __m256i*>(parent + i + 48));
+
+            v0 = _mm256_add_epi16(v0, _mm256_load_si256(reinterpret_cast<const __m256i*>(addRow + i)));
+            v1 = _mm256_add_epi16(v1, _mm256_load_si256(reinterpret_cast<const __m256i*>(addRow + i + 16)));
+            v2 = _mm256_add_epi16(v2, _mm256_load_si256(reinterpret_cast<const __m256i*>(addRow + i + 32)));
+            v3 = _mm256_add_epi16(v3, _mm256_load_si256(reinterpret_cast<const __m256i*>(addRow + i + 48)));
+
+            v0 = _mm256_sub_epi16(v0, _mm256_load_si256(reinterpret_cast<const __m256i*>(subRow + i)));
+            v1 = _mm256_sub_epi16(v1, _mm256_load_si256(reinterpret_cast<const __m256i*>(subRow + i + 16)));
+            v2 = _mm256_sub_epi16(v2, _mm256_load_si256(reinterpret_cast<const __m256i*>(subRow + i + 32)));
+            v3 = _mm256_sub_epi16(v3, _mm256_load_si256(reinterpret_cast<const __m256i*>(subRow + i + 48)));
+
+            _mm256_store_si256(reinterpret_cast<__m256i*>(child + i), v0);
+            _mm256_store_si256(reinterpret_cast<__m256i*>(child + i + 16), v1);
+            _mm256_store_si256(reinterpret_cast<__m256i*>(child + i + 32), v2);
+            _mm256_store_si256(reinterpret_cast<__m256i*>(child + i + 48), v3);
         }
     }
 
     void addSubSub(const int16_t* parent, int16_t* child, const int16_t* addRow, const int16_t* subRow0, const int16_t* subRow1){
-        for(int i = 0; i < H; i += 16){
-            __m256i v = _mm256_load_si256(reinterpret_cast<const __m256i*>(parent + i));
-            v = _mm256_add_epi16(v, _mm256_load_si256(reinterpret_cast<const __m256i*>(addRow + i)));
-            v = _mm256_sub_epi16(v, _mm256_load_si256(reinterpret_cast<const __m256i*>(subRow0 + i)));
-            v = _mm256_sub_epi16(v, _mm256_load_si256(reinterpret_cast<const __m256i*>(subRow1 + i)));
-            _mm256_store_si256(reinterpret_cast<__m256i*>(child + i), v);
+        for(int i = 0; i < H; i += 64){
+            __m256i v0 = _mm256_load_si256(reinterpret_cast<const __m256i*>(parent + i));
+            __m256i v1 = _mm256_load_si256(reinterpret_cast<const __m256i*>(parent + i + 16));
+            __m256i v2 = _mm256_load_si256(reinterpret_cast<const __m256i*>(parent + i + 32));
+            __m256i v3 = _mm256_load_si256(reinterpret_cast<const __m256i*>(parent + i + 48));
+
+            v0 = _mm256_add_epi16(v0, _mm256_load_si256(reinterpret_cast<const __m256i*>(addRow + i)));
+            v1 = _mm256_add_epi16(v1, _mm256_load_si256(reinterpret_cast<const __m256i*>(addRow + i + 16)));
+            v2 = _mm256_add_epi16(v2, _mm256_load_si256(reinterpret_cast<const __m256i*>(addRow + i + 32)));
+            v3 = _mm256_add_epi16(v3, _mm256_load_si256(reinterpret_cast<const __m256i*>(addRow + i + 48)));
+
+            v0 = _mm256_sub_epi16(v0, _mm256_load_si256(reinterpret_cast<const __m256i*>(subRow0 + i)));
+            v1 = _mm256_sub_epi16(v1, _mm256_load_si256(reinterpret_cast<const __m256i*>(subRow0 + i + 16)));
+            v2 = _mm256_sub_epi16(v2, _mm256_load_si256(reinterpret_cast<const __m256i*>(subRow0 + i + 32)));
+            v3 = _mm256_sub_epi16(v3, _mm256_load_si256(reinterpret_cast<const __m256i*>(subRow0 + i + 48)));
+
+            v0 = _mm256_sub_epi16(v0, _mm256_load_si256(reinterpret_cast<const __m256i*>(subRow1 + i)));
+            v1 = _mm256_sub_epi16(v1, _mm256_load_si256(reinterpret_cast<const __m256i*>(subRow1 + i + 16)));
+            v2 = _mm256_sub_epi16(v2, _mm256_load_si256(reinterpret_cast<const __m256i*>(subRow1 + i + 32)));
+            v3 = _mm256_sub_epi16(v3, _mm256_load_si256(reinterpret_cast<const __m256i*>(subRow1 + i + 48)));
+            
+            _mm256_store_si256(reinterpret_cast<__m256i*>(child + i), v0);
+            _mm256_store_si256(reinterpret_cast<__m256i*>(child + i + 16), v1);
+            _mm256_store_si256(reinterpret_cast<__m256i*>(child + i + 32), v2);
+            _mm256_store_si256(reinterpret_cast<__m256i*>(child + i + 48), v3);
         }
     }
 
     void addAddSubSub(const int16_t* parent, int16_t* child, const int16_t* addRow0, const int16_t* addRow1, const int16_t* subRow0, const int16_t* subRow1){
-        for(int i = 0; i < H; i += 16){
-            __m256i v = _mm256_load_si256(reinterpret_cast<const __m256i*>(parent + i));
-            v = _mm256_add_epi16(v, _mm256_load_si256(reinterpret_cast<const __m256i*>(addRow0 + i)));
-            v = _mm256_add_epi16(v, _mm256_load_si256(reinterpret_cast<const __m256i*>(addRow1 + i)));
-            v = _mm256_sub_epi16(v, _mm256_load_si256(reinterpret_cast<const __m256i*>(subRow0 + i)));
-            v = _mm256_sub_epi16(v, _mm256_load_si256(reinterpret_cast<const __m256i*>(subRow1 + i)));
-            _mm256_store_si256(reinterpret_cast<__m256i*>(child + i), v);
+        for(int i = 0; i < H; i += 64){
+            __m256i v0 = _mm256_load_si256(reinterpret_cast<const __m256i*>(parent + i));
+            __m256i v1 = _mm256_load_si256(reinterpret_cast<const __m256i*>(parent + i + 16));
+            __m256i v2 = _mm256_load_si256(reinterpret_cast<const __m256i*>(parent + i + 32));
+            __m256i v3 = _mm256_load_si256(reinterpret_cast<const __m256i*>(parent + i + 48));
+
+            v0 = _mm256_add_epi16(v0, _mm256_load_si256(reinterpret_cast<const __m256i*>(addRow0 + i)));
+            v1 = _mm256_add_epi16(v1, _mm256_load_si256(reinterpret_cast<const __m256i*>(addRow0 + i + 16)));
+            v2 = _mm256_add_epi16(v2, _mm256_load_si256(reinterpret_cast<const __m256i*>(addRow0 + i + 32)));
+            v3 = _mm256_add_epi16(v3, _mm256_load_si256(reinterpret_cast<const __m256i*>(addRow0 + i + 48)));
+
+            v0 = _mm256_add_epi16(v0, _mm256_load_si256(reinterpret_cast<const __m256i*>(addRow1 + i)));
+            v1 = _mm256_add_epi16(v1, _mm256_load_si256(reinterpret_cast<const __m256i*>(addRow1 + i + 16)));
+            v2 = _mm256_add_epi16(v2, _mm256_load_si256(reinterpret_cast<const __m256i*>(addRow1 + i + 32)));
+            v3 = _mm256_add_epi16(v3, _mm256_load_si256(reinterpret_cast<const __m256i*>(addRow1 + i + 48)));
+
+            v0 = _mm256_sub_epi16(v0, _mm256_load_si256(reinterpret_cast<const __m256i*>(subRow0 + i)));
+            v1 = _mm256_sub_epi16(v1, _mm256_load_si256(reinterpret_cast<const __m256i*>(subRow0 + i + 16)));
+            v2 = _mm256_sub_epi16(v2, _mm256_load_si256(reinterpret_cast<const __m256i*>(subRow0 + i + 32)));
+            v3 = _mm256_sub_epi16(v3, _mm256_load_si256(reinterpret_cast<const __m256i*>(subRow0 + i + 48)));
+
+            v0 = _mm256_sub_epi16(v0, _mm256_load_si256(reinterpret_cast<const __m256i*>(subRow1 + i)));
+            v1 = _mm256_sub_epi16(v1, _mm256_load_si256(reinterpret_cast<const __m256i*>(subRow1 + i + 16)));
+            v2 = _mm256_sub_epi16(v2, _mm256_load_si256(reinterpret_cast<const __m256i*>(subRow1 + i + 32)));
+            v3 = _mm256_sub_epi16(v3, _mm256_load_si256(reinterpret_cast<const __m256i*>(subRow1 + i + 48)));
+            
+            _mm256_store_si256(reinterpret_cast<__m256i*>(child + i), v0);
+            _mm256_store_si256(reinterpret_cast<__m256i*>(child + i + 16), v1);
+            _mm256_store_si256(reinterpret_cast<__m256i*>(child + i + 32), v2);
+            _mm256_store_si256(reinterpret_cast<__m256i*>(child + i + 48), v3);
         }
     }
 
-    int64_t screluDot(const int16_t* acc, const int16_t* weights){
+    int64_t screluDot(const int16_t* us, const int16_t* them, const int16_t* weights){
         const __m256i zero = _mm256_setzero_si256();
         const __m256i qa = _mm256_set1_epi16(QA);
-        __m256i s0 = _mm256_setzero_si256(), s1 = s0;
+
+        auto step = [&](__m256i& s, const int16_t* acc, const int16_t* w){
+            __m256i v = _mm256_load_si256((const __m256i*)acc);
+            v = _mm256_min_epi16(_mm256_max_epi16(v, zero), qa);
+            __m256i vw = _mm256_mullo_epi16(v, _mm256_load_si256((const __m256i*)w));
+            s = _mm256_add_epi32(s, _mm256_madd_epi16(v, vw));
+        };
+        __m256i s0 = zero, s1 = zero, s2 = zero, s3 = zero; 
         for(int i = 0; i < H; i += 32){
-            __m256i a = _mm256_load_si256(reinterpret_cast<const __m256i*>(acc + i));
-            __m256i b = _mm256_load_si256(reinterpret_cast<const __m256i*>(acc + i + 16));
-            a = _mm256_min_epi16(_mm256_max_epi16(a, zero), qa);
-            b = _mm256_min_epi16(_mm256_max_epi16(b, zero), qa);
-            __m256i aw = _mm256_mullo_epi16(a, _mm256_load_si256(reinterpret_cast<const __m256i*>(weights + i)));
-            __m256i bw = _mm256_mullo_epi16(b, _mm256_load_si256(reinterpret_cast<const __m256i*>(weights + i + 16)));
-            s0 = _mm256_add_epi32(s0, _mm256_madd_epi16(aw, a));
-            s1 = _mm256_add_epi32(s1, _mm256_madd_epi16(bw, b));
+            step(s0, us + i, weights + i);
+            step(s1, us + i + 16, weights + i + 16);
+            step(s2, them + i, weights + i + H);
+            step(s3, them + i + 16, weights + i + 16 + H);
         }
-        __m256i sum = _mm256_add_epi32(s0, s1);
+        __m256i sum = _mm256_add_epi32(_mm256_add_epi32(s0, s1), _mm256_add_epi32(s2, s3));
         __m256i lo  = _mm256_cvtepi32_epi64(_mm256_castsi256_si128(sum));
         __m256i hi  = _mm256_cvtepi32_epi64(_mm256_extracti128_si256(sum, 1));
         __m256i s64 = _mm256_add_epi64(lo, hi);
@@ -191,31 +250,31 @@ namespace nnue {
                 vst1q_s16(child + i + 24, v3);
             }
         }
-        int64_t screluDot(const int16_t* acc, const int16_t* weights){
+        int64_t screluDot(const int16_t* us, const int16_t* them, const int16_t* weights){
             const int16x8_t zeros = vdupq_n_s16(0);
             const int16x8_t qa = vdupq_n_s16(QA);
             int32x4_t s0 = vdupq_n_s32(0), s1 = s0, s2 = s0, s3 = s0;
             int32x4_t s4 = s0, s5 = s0, s6 = s0, s7 = s0;
-            for(int i = 0; i < H; i += 32){
-                int16x8_t a = vminq_s16(vmaxq_s16(vld1q_s16(acc + i), zeros), qa);
-                int16x8_t b = vminq_s16(vmaxq_s16(vld1q_s16(acc + i + 8), zeros), qa);
-                int16x8_t c = vminq_s16(vmaxq_s16(vld1q_s16(acc + i + 16), zeros), qa);
-                int16x8_t d = vminq_s16(vmaxq_s16(vld1q_s16(acc + i + 24), zeros), qa);
-                int16x8_t aw = vmulq_s16(vld1q_s16(weights + i), a);
-                int16x8_t bw = vmulq_s16(vld1q_s16(weights + i + 8), b);
-                int16x8_t cw = vmulq_s16(vld1q_s16(weights + i + 16), c);
-                int16x8_t dw = vmulq_s16(vld1q_s16(weights + i + 24), d);
-                s0 = vmlal_s16(s0, vget_low_s16(aw), vget_low_s16(a));
-                s1 = vmlal_high_s16(s1, aw, a);
-                s2 = vmlal_s16(s2, vget_low_s16(bw), vget_low_s16(b));
-                s3 = vmlal_high_s16(s3, bw, b);
-                s4 = vmlal_s16(s4, vget_low_s16(cw), vget_low_s16(c));
-                s5 = vmlal_high_s16(s5, cw, c);
-                s6 = vmlal_s16(s6, vget_low_s16(dw), vget_low_s16(d));
-                s7 = vmlal_high_s16(s7, dw, d);
+            for(int i = 0; i < H; i += 16){
+                int16x8_t us0 = vminq_s16(vmaxq_s16(vld1q_s16(us + i), zeros), qa);
+                int16x8_t us1 = vminq_s16(vmaxq_s16(vld1q_s16(us + i + 8), zeros), qa);
+                int16x8_t them0 = vminq_s16(vmaxq_s16(vld1q_s16(them + i), zeros), qa);
+                int16x8_t them1 = vminq_s16(vmaxq_s16(vld1q_s16(them + i + 8), zeros), qa);
+                int16x8_t usw0 = vmulq_s16(vld1q_s16(weights + i), us0);
+                int16x8_t usw1 = vmulq_s16(vld1q_s16(weights + i + 8), us1);
+                int16x8_t themw0 = vmulq_s16(vld1q_s16(weights + i + H), them0);
+                int16x8_t themw1 = vmulq_s16(vld1q_s16(weights + i + 8 + H), them1);
+                s0 = vmlal_s16(s0, vget_low_s16(usw0), vget_low_s16(us0));
+                s1 = vmlal_high_s16(s1, usw0, us0);
+                s2 = vmlal_s16(s2, vget_low_s16(usw1), vget_low_s16(us1));
+                s3 = vmlal_high_s16(s3, usw1, us1);
+                s4 = vmlal_s16(s4, vget_low_s16(themw0), vget_low_s16(them0));
+                s5 = vmlal_high_s16(s5, themw0, them0);
+                s6 = vmlal_s16(s6, vget_low_s16(themw1), vget_low_s16(them1));
+                s7 = vmlal_high_s16(s7, themw1, them1);
             }
-            return vaddlvq_s32(s0) + vaddlvq_s32(s1) + vaddlvq_s32(s2) + vaddlvq_s32(s3)
-                    + vaddlvq_s32(s4) + vaddlvq_s32(s5) + vaddlvq_s32(s6) + vaddlvq_s32(s7);
+            int32x4_t sum = vaddq_s32(vaddq_s32(vaddq_s32(s0, s1), vaddq_s32(s2, s3)), vaddq_s32(vaddq_s32(s4, s5), vaddq_s32(s6, s7)));
+            return vaddlvq_s32(sum);
         }
     #endif
     #if defined(NNUE_SIMD)
@@ -233,10 +292,10 @@ namespace nnue {
 
         const int16_t* w = net.outWeights[bucket];
 
-        int64_t sum = int64_t(screluDot(us, w)) + screluDot(them, w + H);
-        sum /= QA;
-        sum += net.outBias[bucket];
-        return static_cast<int>(sum * SCALE / (QA * QB));
+        int64_t out = int64_t(screluDot(us, them, w));
+        out /= QA;
+        out += net.outBias[bucket];
+        return static_cast<int>(out * SCALE / (QA * QB));
     }
 #else
 
@@ -323,11 +382,15 @@ void addAddSubSub(const int16_t* parent, int16_t* child, const int16_t* a0, cons
             stack[j + 1].computed[pi] = true;
         }
     }
+
+
     void refreshFromFinny(const Board& b, FinnyTable& ft, Accumulator& out, int p){
         bool mirrored = mirrorOf(b, p);
         int bucket = bucketOf(b, p);
         FinnyEntry& e = ft.e[pIdx(p)][bucket][mirrored];
 
+        const int16_t* adds[32]; const int16_t* subs[32];
+        int na = 0, ns = 0;
         for(int c : {WHITE, BLACK}){
             for(int t = PAWN; t <= KING; t++){
                 Bitboard now = b.getPieceType(t, c);
@@ -336,17 +399,60 @@ void addAddSubSub(const int16_t* parent, int16_t* child, const int16_t* a0, cons
                 while(added) {
                     int sq = getLSB(added);
                     clearBit(added, sq); 
-                    addRow(e.acc, net.ftWeights[featureIndex(p, c, t, sq, mirrored, bucket)]);
+                    adds[na++] = net.ftWeights[featureIndex(p, c, t, sq, mirrored, bucket)];
                 }
                 while(removed) {
                     int sq = getLSB(removed);
-                    clearBit(removed, sq); 
-                    subRow(e.acc, net.ftWeights[featureIndex(p, c, t, sq, mirrored, bucket)]);
+                    clearBit(removed, sq);
+                    subs[ns++] = net.ftWeights[featureIndex(p, c, t, sq, mirrored, bucket)];
                 }
                 e.pieces[pIdx(c)][t] = now;
             }
         }
-        std::memcpy(out.v[pIdx(p)], e.acc, sizeof(e.acc));
+
+    int16_t* dst = out.v[pIdx(p)];
+    #if defined(__AVX2__)
+        constexpr int REGS = 8, TILE = REGS * 16;
+        static_assert(H % TILE == 0);
+        for(int base = 0; base < H; base += TILE) {
+            __m256i r[REGS];
+            for(int k = 0; k < REGS; k++) r[k] = _mm256_load_si256((const __m256i*)(e.acc + base + 16 * k));
+            for(int a = 0; a < na; a++){
+                for(int k = 0; k < REGS; k++) r[k] = _mm256_add_epi16(r[k], _mm256_load_si256((const __m256i*)(adds[a] + base + 16 * k)));
+            }
+            for(int s = 0; s < ns; s++){
+                for(int k = 0; k < REGS; k++) r[k] = _mm256_sub_epi16(r[k], _mm256_load_si256((const __m256i*)(subs[s] + base + 16 * k)));
+            }
+            for(int k = 0; k < REGS; k++){
+                _mm256_store_si256((__m256i*)(e.acc + base + 16 * k), r[k]);
+                _mm256_store_si256((__m256i*)(dst + base + 16 * k), r[k]);
+            }
+        }
+    #elif defined(__ARM_NEON)
+        constexpr int REGS = 16, TILE = REGS * 8;
+        static_assert(H % TILE == 0);
+        for(int base = 0; base < H; base += TILE){
+            int16x8_t r[REGS];
+            for(int k = 0; k < REGS; k++) r[k] = vld1q_s16(e.acc + base + 8 * k);
+            for(int a = 0; a < na; a++){
+                for(int k = 0; k < REGS; k++) r[k] = vaddq_s16(r[k], vld1q_s16(adds[a] + base + 8 * k));
+            }
+            for(int s = 0; s < ns; s++){
+                for(int k = 0; k < REGS; k++) r[k] = vsubq_s16(r[k], vld1q_s16(subs[s] + base + 8 * k));
+            }
+            for(int k = 0; k < REGS; k++){
+            vst1q_s16(e.acc + base + 8 * k, r[k]);
+            vst1q_s16(dst + base + 8 * k, r[k]);
+            }
+        } 
+        
+        
+
+    #else
+            for(int a = 0; a < na; a++) addRow(e.acc, adds[a]);
+            for(int s = 0; s < ns; s++) subRow(e.acc, subs[s]);
+            std::memcpy(dst, e.acc, sizeof(e.acc));
+    #endif
     }
     
     void FinnyTable::reset(){
@@ -357,38 +463,7 @@ void addAddSubSub(const int16_t* parent, int16_t* child, const int16_t* a0, cons
                 std::memset(entry.pieces, 0, sizeof(entry.pieces));
             }
     }
-    void add(Accumulator& acc, int color, int type, int sq, const Board& b){
-        for(int p : {WHITE, BLACK}) {
-            bool mirrored = mirrorOf(b, p);
-            int bucket = bucketOf(b, p);
-            const int16_t* row = net.ftWeights[featureIndex(p, color,  type, sq, mirrored, bucket)];
-            int16_t* a = acc.v[pIdx(p)];
-            for(int i = 0; i < H; i++) a[i] += row[i];
-        }
-    }
 
-
-
-    void sub(Accumulator& acc, int color, int type, int sq, const Board& b){
-        for(int p : {WHITE, BLACK}) {
-            bool mirrored = mirrorOf(b, p);
-            int bucket = bucketOf(b, p);
-            const int16_t* row = net.ftWeights[featureIndex(p, color,  type, sq, mirrored, bucket)];
-            int16_t* a = acc.v[pIdx(p)];
-            for(int i = 0; i < H; i++) a[i] -= row[i];
-        }
-    }
-
-
-    // void initRandom(uint32_t seed){
-    //     std::mt19937 rng(seed);
-    //     std::uniform_int_distribution<int> small(-20, 20);
-    //     for(auto& row : net.ftWeights) for (auto& w : row) w = static_cast<uint16_t>(small(rng));
-    //     for(auto& b : net.ftBias) b = static_cast<uint16_t>(small(rng));
-    //     for(auto& w : net.outWeights) w = static_cast<uint16_t>(small(rng));
-
-    //     net.outBias = 0;
-    // }
 
     bool load(const std::string& path) {
         std::ifstream f(path, std::ios::binary);
@@ -409,7 +484,7 @@ void addAddSubSub(const int16_t* parent, int16_t* child, const int16_t* a0, cons
     __asm__(".section __TEXT,__const\n"
             ".p2align 6\n"
             "_net_begin:\n"
-            ".incbin \"nets/net512_hm_1220m.bin\"\n"
+            ".incbin \"nets/net1024_kb4_wdl40_1616m.bin\"\n"
             "_net_end:\n"
             ".text\n");
 #else
@@ -418,7 +493,7 @@ void addAddSubSub(const int16_t* parent, int16_t* child, const int16_t* a0, cons
     alignas(64) const unsigned char EMBEDDED[1] = {};
     #else
     alignas(64) const unsigned char EMBEDDED[] = {
-        #embed "../nets/net512_hm_1220m.bin"
+        #embed "../nets/net1024_kb4_wdl40_1616m.bin"
     };
     #endif
     }

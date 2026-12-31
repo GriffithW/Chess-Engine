@@ -140,6 +140,6 @@ void ThreadPool::shutdown(){
 }
 
 void ThreadPool::ponderhit(){
-    searchers[0]->restartClock();
+    //searchers[0]->restartClock();
     shared->pondering = false;
 }

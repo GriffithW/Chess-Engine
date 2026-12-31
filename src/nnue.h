@@ -8,14 +8,21 @@ class Board;
 #endif
 namespace nnue{
     constexpr int INPUTS = 768;
-    constexpr int H = 512;
+    constexpr int H = 1024;
     constexpr int QA = 255;
     constexpr int QB = 64;
     constexpr int SCALE = 400;
     constexpr int BUCKETS = 8;
-    constexpr int NUM_BUCKETS = 1;
+    constexpr int NUM_BUCKETS = 4;
     constexpr bool MIRROR = true;
-    constexpr int KING_BUCKET_LAYOUT[32] = { 0};
+    constexpr int KING_BUCKET_LAYOUT[32] = {0, 0, 1, 1,
+                                            2, 2, 2, 2,
+                                            3, 3, 3, 3,
+                                            3, 3, 3, 3,
+                                            3, 3, 3, 3,
+                                            3, 3, 3, 3,
+                                            3, 3, 3, 3,
+                                            3, 3, 3, 3,};
     struct Network {
         alignas(64) int16_t ftWeights[INPUTS * NUM_BUCKETS][H];
         alignas(64) int16_t ftBias[H];
@@ -67,7 +74,7 @@ namespace nnue{
     void addSub(const int16_t* parent, int16_t* child, const int16_t* addRow, const int16_t* subRow);
     void applyPerspective(int p, const Accumulator& parent, Accumulator& child, const Delta& d, const Board& b);
     
-    int64_t screluDot(const int16_t* acc, const int16_t* weights);
+    int64_t screluDot(const int16_t* us, const int16_t* them, const int16_t* weights);
     #endif
     void add(Accumulator& acc, int color, int type, int sq, const Board& b);
     void sub(Accumulator& acc, int color, int type, int sq, const Board& b);
