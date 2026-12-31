@@ -14,9 +14,9 @@ constexpr int INF  = 1'000'000;
 
     bool Searcher::ttCutoff(const TTProbe& tt, int depth, int alpha, int beta, int& out){
         if(!tt.hit || tt.depth < depth) return false;
-        if(tt.bound == EXACT 
-            || (tt.bound == LOWER && tt.score >= beta) 
-            || (tt.bound == UPPER && tt.score <= alpha)) {out = tt.score; return true;}
+        if(tt.bound == EXACT) {out = std::clamp(tt.score, alpha, beta); return true;}
+        if(tt.bound == LOWER && tt.score >= beta) {out = beta; return true;}
+        if(tt.bound == UPPER && tt.score <= alpha) {out = alpha; return true;}
         return false;
     }
 
@@ -209,7 +209,6 @@ constexpr int INF  = 1'000'000;
         StackEntry* ss = &info.stack[ply + 2];
         int raw = NO_EVAL;
         int standpat;
-        int bestScore = -INF;
         if(!inCheck){
             raw = (tt.eval != NO_EVAL) ? tt.eval : board.nnueEval();
             standpat = hist.correctEval(raw, (ss - 1)->piece, (ss - 1)->to);
@@ -220,10 +219,8 @@ constexpr int INF  = 1'000'000;
                 storeTT(board.hashKey(), Move{}, NO_SCORE, raw, ply, NO_DEPTH, NONE, ttPv);
             }
 
-            bestScore = standpat;
-
             if(standpat >= beta)
-                return standpat;
+                return beta;
             if(standpat > alpha)
                 alpha = standpat;
             
@@ -236,13 +233,8 @@ constexpr int INF  = 1'000'000;
         while(!((m = picker.next()) == Move{})){
 
             int victim = m.flag & EN_PASSANT ? PAWN : board.pieceAt(m.to);
-            if(!inCheck && (m.flag & CAPTURE) &&  !(m.flag & PROMOTION)){
-                int futilityValue = standpat + PIECE_VALUES[victim] + P.deltaMargin;
-                if(futilityValue < alpha){
-                    bestScore = std::max(bestScore, futilityValue);
-                    continue;
-                }
-            }
+            if(!inCheck && (m.flag & CAPTURE) &&  !(m.flag & PROMOTION) && standpat + PIECE_VALUES[victim] + P.deltaMargin < alpha)
+                continue;
             
             if(!inCheck && (m.flag & PROMOTION) && m.promotion != QUEEN) continue;
             if(!inCheck && !board.seeGE(m, -P.qsSeeMargin)) continue;
@@ -263,20 +255,23 @@ constexpr int INF  = 1'000'000;
             if(shared.stopped())
                 return 0;
 
-            if(score > bestScore) bestScore = score;
             if(score >= beta){
-                storeTT(board.hashKey(), m, score, raw, ply, 0, LOWER, ttPv);
-                return score;
+                storeTT(board.hashKey(), m, beta, raw, ply, 0, LOWER, ttPv);
+                return beta;
             }
-            if(score > alpha) {alpha = score; best = m; }
+            if(score > alpha){
+                alpha = score;
+                best = m;
+            }
+
         }
-        if(inCheck && legal == 0)  
+        if(inCheck && legal == 0)
             return -MATE + ply;
 
-        Bound bound = bestScore > oldAlpha ? EXACT : UPPER;
-        storeTT(board.hashKey(), best, bestScore, raw, ply, 0, bound, ttPv);
+        Bound bound = alpha > oldAlpha ? EXACT : UPPER;
+        storeTT(board.hashKey(), best, alpha, raw, ply, 0, bound, ttPv);
 
-        return bestScore;
+        return alpha;
     }
 
     int Searcher::negamax(int depth, int alpha, int beta, int ply, bool cutNode){
@@ -328,7 +323,7 @@ constexpr int INF  = 1'000'000;
 
                 if (b == EXACT || (b == LOWER && score >= beta) || (b == UPPER && score <= alpha)) {
                     storeTT(k, Move{}, score, NO_EVAL, ply, std::min(depth + 6, MAX_PLY - 1), b, ttPv);
-                    return score;
+                    return b == LOWER ? beta : b == UPPER ? alpha : std::clamp(0, alpha, beta);
                 }
             }
         }
@@ -389,10 +384,9 @@ constexpr int INF  = 1'000'000;
 
             if(shared.stopped()) return 0;
 
-            if(score >= beta) return std::abs(score) >= TB_WIN_SCORE - MAX_PLY ? beta : score;
+            if(score >= beta) return beta;
         }
 
-        int bestScore = -INF;
         int oldAlpha = alpha;
         int legal = 0;
         MovePicker picker(board, ttMove, ss->killers[0], ss->killers[1], ply, info, hist);
@@ -441,8 +435,7 @@ constexpr int INF  = 1'000'000;
                 if(ply > 0 && !pvNode && !inCheck && !givesCheck && legal > 1 && alpha > -MATE + 1000){
                     bool lmp = depth <= 6 && quietMoves > (P.lmpBase * 100 + P.lmpMult * depth * depth) / (improving ? 100  : P.lmpImpDiv);
                     bool fp = P.useFP && depth <= 8 && eval + P.fpBase + P.fpMult * depth <= alpha;
-                    
-                    if(fp) bestScore = std::max(bestScore, eval + P.fpBase + P.fpMult * depth);
+
                     if(lmp || fp ){
                         skipQuiets = true;
                         picker.skipQuiets();
@@ -511,7 +504,6 @@ constexpr int INF  = 1'000'000;
             if (shared.stopped())
                 return 0;
             
-            if(score > bestScore) bestScore = score;
             if(score >= beta){
                 if(ply == 0){
                     info.bestMove = m;
@@ -538,15 +530,14 @@ constexpr int INF  = 1'000'000;
                 for(int j = 0; j < capturesTried; j++){
                     hist.updateCaptHist(captureList[j], -cBonus);
                 }
-                
-                int corrScore = std::min(score, beta);
-                if(!excluding && !inCheck && quiet && corrScore > staticEval && std::abs(score) < MATE - 1000)
-                    hist.updateCorrection(depth, corrScore, rawEval, (ss - 1)->piece, (ss - 1)->to);
+
+                if(!excluding && !inCheck && quiet && beta > staticEval && std::abs(beta) < MATE - 1000)
+                    hist.updateCorrection(depth, beta, rawEval, (ss - 1)->piece, (ss - 1)->to);
 
                 if(!excluding)
-                    storeTT(board.hashKey(), m, score, (inCheck ? NO_EVAL : rawEval), ply, depth, LOWER, ttPv);
+                    storeTT(board.hashKey(), m, beta, (inCheck ? NO_EVAL : rawEval), ply, depth, LOWER, ttPv);
 
-                return score;
+                return beta;
             }
 
             if(quiet && quietsTried < 64)
@@ -575,20 +566,18 @@ constexpr int INF  = 1'000'000;
             return inCheck ? -MATE + ply : 0;
         }
 
-        bool bestQuiet = !(best.flag & CAPTURE) && !(best.flag & PROMOTION);      
-        int corrScore = std::clamp(bestScore, oldAlpha, beta);
-
-        if(!excluding && !inCheck && std::abs(corrScore) < MATE - 1000){
-            if(corrScore > oldAlpha ? bestQuiet : (corrScore < staticEval)){
-                hist.updateCorrection(depth, corrScore, rawEval, (ss - 1)->piece, (ss - 1)->to);
+        bool bestQuiet = !(best.flag & CAPTURE) && !(best.flag & PROMOTION);
+        if(!excluding && !inCheck && std::abs(alpha) < MATE - 1000){
+            if(alpha > oldAlpha ? bestQuiet : (alpha < staticEval)){
+                hist.updateCorrection(depth, alpha, rawEval, (ss - 1)->piece, (ss - 1)->to);
             }
         }
-        Bound bound = bestScore > oldAlpha ? EXACT : UPPER;
+        Bound bound = alpha > oldAlpha ? EXACT : UPPER;
 
         if(!excluding)
-            storeTT(board.hashKey(), best, bestScore, (inCheck ? NO_EVAL : rawEval), ply, depth, bound, ttPv);
+            storeTT(board.hashKey(), best, alpha, (inCheck ? NO_EVAL : rawEval), ply, depth, bound, ttPv);
 
-        return bestScore;
+        return alpha;
     }
 
 
