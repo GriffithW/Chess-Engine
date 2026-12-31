@@ -90,7 +90,7 @@ namespace search {
         bool useExtensions = true;
         bool useHistoryPruning = true;
         bool useCaptureLMR = false;
-        bool useRfpTtPv = true;
+        bool useRfpTtPv = false;
         bool useExtTtPv = false;
     };
     inline SearchParams params;
