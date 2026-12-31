@@ -481,7 +481,7 @@ void addAddSubSub(const int16_t* parent, int16_t* child, const int16_t* a0, cons
     __asm__(".section __TEXT,__const\n"
             ".p2align 6\n"
             "_net_begin:\n"
-            ".incbin \"nets/net512_hm_1220m.bin\"\n"
+            ".incbin \"nets/net512_kb4_wdl75_1616m.bin\"\n"
             "_net_end:\n"
             ".text\n");
 #else
@@ -490,7 +490,7 @@ void addAddSubSub(const int16_t* parent, int16_t* child, const int16_t* a0, cons
     alignas(64) const unsigned char EMBEDDED[1] = {};
     #else
     alignas(64) const unsigned char EMBEDDED[] = {
-        #embed "../nets/net512_hm_1220m.bin"
+        #embed "../nets/net512_kb4_wdl75_1616m.bin"
     };
     #endif
     }
