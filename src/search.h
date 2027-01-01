@@ -47,7 +47,8 @@ namespace search {
         X(aspirationWindow, "AspirationWindow", 25,  10,  150) \
         X(deltaMargin, "DeltaMargin", 451,  50,  800) \
         X(histPruneMargin, "HistPruneMargin", 2048,  1000,  4000) \
-        X(razorMargin, "RazorMargin", 250,  100,  450) \
+        X(razorMult, "RazorMult", 250,  50,  450) \
+        X(razorBase, "RazorBase", 300,  50,  600) \
         X(doubleMargin, "DoubleMargin", 20,  5,  50) \
         X(doubleExtLimit, "DoubleExtLimit", 6,  2,  12) \
         X(lmrPv, "LmrPv", 1024,  0,  2048) \
@@ -86,7 +87,7 @@ namespace search {
             SEARCH_PARAMS(X)
         #undef X
         bool useFP = true;
-        bool useRazoring = false;
+        bool useRazoring = true;
         bool useExtensions = true;
         bool useHistoryPruning = true;
         bool useCaptureLMR = false;
