@@ -352,7 +352,7 @@ constexpr int INF  = 1'000'000;
         //razoring
         if(P.useRazoring && !inCheck && !excluding && ply > 0 && !pvNode && depth <= 3 && std::abs(alpha) < MATE - 1000 && eval + P.razorBase + P.razorMult * depth * depth < alpha){
             int qs = quiescence(alpha - 1, alpha, ply);
-            if(qs <= alpha && std::abs(qs) < TB_WIN_SCORE - MAX_PLY)
+            if(qs < alpha && std::abs(qs) < TB_WIN_SCORE - MAX_PLY)
                 return qs;
             }
         //improving heuristic for pruning non improving lines
