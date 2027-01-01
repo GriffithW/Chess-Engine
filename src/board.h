@@ -26,6 +26,7 @@ struct NullUndo {
     Bitboard checkers;
 };
 
+extern int SEE_VALUE[6];
 class Board { 
 
 public:

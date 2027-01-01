@@ -155,7 +155,8 @@ namespace uci{
                     else tb_init(value.c_str());
                     std::cout << "info string Syzygy " << TB_LARGEST << "-man loaded" << std::endl;
                 }
-                if(name == "LmrBase" || name == "LmrDivisor") search::initLMR();
+                if(name == "LmrBase" || name == "LmrDivisor" || name == "LmrCaptBase" || name == "LmrCaptDiv") search::initLMR();
+                if(name.rfind("SeeVal", 0) == 0) search::initSEE();
                 }
             else if(cmd == "quit"){
                 pool.stopSearch();

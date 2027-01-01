@@ -88,7 +88,7 @@ Bitboard Board::attackedBy(int color) const {
     res |= attacks::king(getLSB(king));
     return res;
 }
-constexpr int SEE_VALUE[6] = { 100, 300, 300, 500, 900, 20000 };
+int SEE_VALUE[6] = { 100, 300, 300, 500, 900, 20000 };
 
 int Board::see(Move m) const {
     int from = m.from, to = m.to;

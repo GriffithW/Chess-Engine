@@ -34,7 +34,7 @@
     }
 
     void History::gravity(int& h, int bonus){
-        h += bonus - h * std::abs(bonus) / 16384;
+        h += bonus - h * std::abs(bonus) / search::params.histGravityDiv;
     }
 
 

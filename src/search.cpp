@@ -346,15 +346,13 @@ constexpr int INF  = 1'000'000;
                 storeTT(board.hashKey(), Move{}, NO_SCORE, rawEval, ply, NO_DEPTH, NONE, ttPv);
             }
 
-        
-       
-
         //razoring
-        if(P.useRazoring && !inCheck && !excluding && ply > 0 && !pvNode && depth <= 3 && std::abs(alpha) < MATE - 1000 && eval + P.razorBase + P.razorMult * depth * depth < alpha){
+        if(P.useRazoring && !inCheck && !excluding && ply > 0 && !pvNode && depth <= P.razorDepth && std::abs(alpha) < MATE - 1000 && eval + P.razorBase + P.razorMult * depth * depth < alpha){
             int qs = quiescence(alpha - 1, alpha, ply);
             if(qs < alpha && std::abs(qs) < TB_WIN_SCORE - MAX_PLY)
                 return qs;
             }
+
         //improving heuristic for pruning non improving lines
         int improving = false;
         if(!inCheck && (ss - 2)->staticEval != NO_EVAL)
@@ -362,16 +360,16 @@ constexpr int INF  = 1'000'000;
 
 
         //reverse futility pruning
-        int rfpDepth = depth + (ss->ttPv && P.useRfpTtPv);
-        if(!excluding && !pvNode && ply > 0 && depth <= 8 && !inCheck && std::abs(beta) < MATE - 1000 
-            && eval - P.rfpMargin * rfpDepth + P.rfpImproving * improving >= beta){
+        int rfpDepthMargin = depth + (ss->ttPv && P.useRfpTtPv);
+        if(!excluding && !pvNode && ply > 0 && depth <= P.rfpDepth && !inCheck && std::abs(beta) < MATE - 1000 
+            && eval - P.rfpMargin * rfpDepthMargin + P.rfpImproving * improving >= beta){
             return beta;
         }
 
 
         //null move pruning
         int us = board.sideToMove();
-        if(!pvNode && !excluding && !(ss - 1)->nullMove && ply > 0 && depth >= 3 && beta < MATE - 1000 
+        if(!pvNode && !excluding && !(ss - 1)->nullMove && ply > 0 && depth >= P.nmpMinDepth && beta < MATE - 1000 
                 && board.hasNonPawnMaterial(us) && !inCheck && eval >= beta){
             (ss + 1)->doubleExt = ss->doubleExt;
             int R = P.nullMoveReduction + depth / P.nmpDepthDiv + std::min((eval - beta) / P.nmpEvalDiv, P.nmpEvalMax);
@@ -401,7 +399,7 @@ constexpr int INF  = 1'000'000;
         Move captureList[32];
         int capturesTried = 0;
 
-        if(depth >= 4 && (pvNode || cutNode) && (ttMove == Move{} || tt.depth < depth - 4)) depth--;
+        if(depth >= P.iirMinDepth && (pvNode || cutNode) && (ttMove == Move{} || tt.depth < depth - 4)) depth--;
         Move m;
 
         while(!((m = picker.next()) == Move{})){
@@ -415,7 +413,7 @@ constexpr int INF  = 1'000'000;
 
             //static exchange evaluation pruning
             int threshhold = quiet ? -P.seeQuietMargin * depth : -P.seeCaptureMargin * depth * depth;
-            if (legal > 0 && ply > 0 && !pvNode && alpha > -MATE + 1000 && depth <= 8 && !inCheck && !board.seeGE(m, threshhold)){
+            if (legal > 0 && ply > 0 && !pvNode && alpha > -MATE + 1000 && depth <= P.seeDepth && !inCheck && !board.seeGE(m, threshhold)){
                     continue;
                 }
             
@@ -436,8 +434,8 @@ constexpr int INF  = 1'000'000;
 
                 //late move pruning / futility pruning /history pruning
                 if(ply > 0 && !pvNode && !inCheck && !givesCheck && legal > 1 && alpha > -MATE + 1000){
-                    bool lmp = depth <= 6 && quietMoves > (P.lmpBase * 100 + P.lmpMult * depth * depth) / (improving ? 100  : P.lmpImpDiv);
-                    bool fp = P.useFP && depth <= 8 && eval + P.fpBase + P.fpMult * depth <= alpha;
+                    bool lmp = depth <= P.lmpDepth && quietMoves > (P.lmpBase * 100 + P.lmpMult * depth * depth) / (improving ? 100  : P.lmpImpDiv);
+                    bool fp = P.useFP && depth <= P.fpDepth && eval + P.fpBase + P.fpMult * depth <= alpha;
 
                     if(lmp || fp ){
                         skipQuiets = true;
@@ -445,7 +443,7 @@ constexpr int INF  = 1'000'000;
                         continue;
                     }
 
-                    if(P.useHistoryPruning && depth <= 4 && histScore < -P.histPruneMargin * depth)
+                    if(P.useHistoryPruning && depth <= P.histDepth && histScore < -P.histPruneMargin * depth)
                         continue;
                 }
             }
@@ -587,8 +585,8 @@ constexpr int INF  = 1'000'000;
 
     int Searcher::aspirationSearch(int depth){
          int delta = search::params.aspirationWindow;
-            int alpha = depth <= 5 ? -INF : lastScore - delta;
-            int beta = depth <= 5 ? INF : lastScore + delta;
+            int alpha = depth <= search::params.aspDepth ? -INF : lastScore - delta;
+            int beta = depth <= search::params.aspDepth ? INF : lastScore + delta;
             int score;
             while(true){
                 info.stack[2].doubleExt = 0;

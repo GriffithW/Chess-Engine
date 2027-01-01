@@ -35,11 +35,13 @@ namespace search {
         X(rfpMargin, "RfpMargin", 90, 20, 200) \
         X(fpBase, "fpBase", 120, 40,  250) \
         X(fpMult, "fpMult", 87,  40,  160) \
+        X(fpDepth, "fpDepth", 8,  3,  14) \
         X(seeQuietMargin, "SeeQuietMargin", 45,  15,  120) \
         X(seeCaptureMargin, "SeeCaptureMargin", 18,  5,  60) \
         X(lmrBase, "LmrBase", 76,  25,  150) \
         X(lmrDivisor, "LmrDivisor", 233,  150,  350) \
         X(lmpBase, "LmpBase", 3,  1,  8) \
+        X(lmpDepth, "LmpDepth", 6,  2,  10) \
         X(nullMoveReduction, "NullMoveReduction", 3,  2,  5) \
         X(histMult, "HistMult", 156,  80,  300) \
         X(histOffset, "HistOffset", 51,  0,  150) \
@@ -47,8 +49,9 @@ namespace search {
         X(aspirationWindow, "AspirationWindow", 25,  10,  150) \
         X(deltaMargin, "DeltaMargin", 451,  50,  800) \
         X(histPruneMargin, "HistPruneMargin", 2048,  1000,  4000) \
-        X(razorMult, "RazorMult", 90,  10,  300) \
-        X(razorBase, "RazorBase", 150,  10,  600) \
+        X(razorMult, "RazorMult", 250,  50,  600) \
+        X(razorBase, "RazorBase", 300,  50,  600) \
+        X(razorDepth, "RazorDepth", 3, 1, 7) \
         X(doubleMargin, "DoubleMargin", 20,  5,  50) \
         X(doubleExtLimit, "DoubleExtLimit", 6,  2,  12) \
         X(lmrPv, "LmrPv", 1024,  0,  2048) \
@@ -61,6 +64,7 @@ namespace search {
         X(lmrCut, "LmrCut", 1024,  0,  4096) \
         X(deeperMargin, "DeeperMargin", 50, 0, 200) \
         X(rfpImproving, "RfpImproving", 90,  0,  160) \
+        X(rfpDepth, "RfpDepth", 8,  3,  12) \
         X(nmpDepthDiv, "NmpDepthDiv", 3,  2,  6) \
         X(nmpEvalDiv, "NmpEvalDiv", 200,  100,  400) \
         X(nmpEvalMax, "NmpEvalMax", 3,  1,  6) \
@@ -68,9 +72,16 @@ namespace search {
         X(lmpImpDiv, "LmpImpDiv", 196,  120,  300) \
         X(seBetaMult, "SeBetaMult", 32,  16,  64) \
         X(qsSeeMargin, "QsSeeMargin", -13,  -50,  150) \
+        X(seeValKnight, "SeeValKnight", 300,  200,  450) \
+        X(seeValBishop, "SeeValBishop", 300,  200,  450) \
+        X(seeValRook, "SeeValRook", 500,  350,  700) \
+        X(seeValQueen, "SeeValQueen", 900,  700,  1200) \
+        X(seeDepth, "SeeDepth", 8,  4,  12) \
+        X(histGravityDiv, "HistGravityDiv", 16384,  10000,  22000) \
         X(histMalusMult, "HistMalusMult", 164,  80,  300) \
         X(histMalusOffset, "HistMalusOffset", 51,  0, 150) \
         X(histMalusMax, "HistMalusMax", 1547,  800,  2500) \
+        X(histDepth, "HistDepth", 4,  1,  8) \
         X(captHistMult, "CaptHistMult", 156,  80,  300) \
         X(captHistOffset, "CaptHistOffset", 51,  0,  150) \
         X(captHistMax, "CaptHistMax", 1514,  800,  2500) \
@@ -80,7 +91,11 @@ namespace search {
         X(corrPawnWeight, "CorrPawnWeight", 50, 10, 200) \
         X(corrNonPawnWeight, "CorrNonPawnWeight", 25, 0, 200) \
         X(corrContWeight, "CorrContWeight", 0, 0, 200) \
-        X(aspGrowth, "AspGrowth", 200,  130,  300) 
+        X(aspGrowth, "AspGrowth", 200,  130,  300) \
+        X(iirMinDepth, "IIRMinDepth", 4,  1,  8) \
+        X(aspDepth, "AspDepth", 5,  2,  10) \
+        X(nmpMinDepth, "NmpMinDepth", 3,  1,  6)
+
 
     struct SearchParams {
         #define X(var, name, def, lo, hi) int var = def;
@@ -104,9 +119,15 @@ namespace search {
             }
         }
     }
+
+    inline void initSEE(){
+        SEE_VALUE[KNIGHT] = params.seeValKnight;
+        SEE_VALUE[BISHOP] = params.seeValBishop;
+        SEE_VALUE[ROOK] = params.seeValRook;
+        SEE_VALUE[QUEEN] = params.seeValQueen;
+    }
    
 };
-
 
 class Searcher {
     public:
