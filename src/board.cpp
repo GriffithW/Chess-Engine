@@ -58,14 +58,14 @@ Bitboard Board::attackedBy(int color) const {
     Bitboard res = 0;
     Bitboard occ = occupied();
     
-    Bitboard diag = getPieceType(BISHOP, color) || getPieceType(QUEEN, color); 
+    Bitboard diag = getPieceType(BISHOP, color) | getPieceType(QUEEN, color); 
     while(diag){
         int sq = getLSB(diag);
         clearBit(diag, sq);
         res |= attacks::bishop(occ, sq);
     }
 
-    Bitboard ortho = getPieceType(ROOK, color) || getPieceType(QUEEN, color); 
+    Bitboard ortho = getPieceType(ROOK, color) | getPieceType(QUEEN, color); 
     while(ortho){
         int sq = getLSB(ortho);
         clearBit(ortho, sq);
@@ -84,7 +84,7 @@ Bitboard Board::attackedBy(int color) const {
         clearBit(knights, sq);
         res |= attacks::knight(sq);
     }
-    Bitboard king = getPieceType(king, color);
+    Bitboard king = getPieceType(KING, color);
     res |= attacks::king(getLSB(king));
     return res;
 }

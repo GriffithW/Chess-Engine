@@ -86,7 +86,7 @@ namespace search {
             SEARCH_PARAMS(X)
         #undef X
         bool useFP = true;
-        bool useRazoring = true;
+        bool useRazoring = false;
         bool useExtensions = true;
         bool useHistoryPruning = true;
         bool useCaptureLMR = false;

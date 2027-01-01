@@ -23,7 +23,7 @@ class History {
         const Board& board;
         int contHist[12][64][12][64]{};
         int captHist[12][64][6]{};
-        int history[2][64][64]{};
+        int history[2][64][64][2][2]{};
         int corrHist[2][CORR_SIZE]{};
         int nonPawnCorrHist[2][2][CORR_SIZE]{};
         int contCorrHist[12][64];

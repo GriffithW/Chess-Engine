@@ -58,8 +58,9 @@
         int us = board.sideToMove();
         int c = (us == WHITE) ? 0 : 1;
         int piece = pieceIndex(us, board.pieceAt(m.from));
-
-        int score = history[c][m.from][m.to];
+        int fa = (ss->threatened >> m.from) & 1;
+        int ta = (ss->threatened >> m.to) & 1;
+        int score = history[c][m.from][m.to][fa][ta];
         if((ss - 1)->piece >= 0) score += contHist[(ss - 1)->piece][(ss - 1)->to][piece][m.to];
         if((ss - 2)->piece >= 0) score += contHist[(ss - 2)->piece][(ss - 2)->to][piece][m.to];
         return score;
@@ -70,8 +71,9 @@
         int us = board.sideToMove();
         int c = (us == WHITE) ? 0 : 1;
         int piece = pieceIndex(us, board.pieceAt(m.from));
-
-        gravity(history[c][m.from][m.to], bonus);
+        int fa = (ss->threatened >> m.from) & 1;
+        int ta = (ss->threatened >> m.to) & 1;
+        gravity(history[c][m.from][m.to][fa][ta], bonus);
         if((ss - 1)->piece >= 0) gravity(contHist[(ss - 1)->piece][(ss - 1)->to][piece][m.to], bonus);
         if((ss - 2)->piece >= 0) gravity(contHist[(ss - 2)->piece][(ss - 2)->to][piece][m.to], bonus);
     }

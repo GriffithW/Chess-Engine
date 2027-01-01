@@ -61,6 +61,7 @@ struct StackEntry {
         Move killers[2] {};
         bool nullMove = false;
         bool ttPv = false;
+        Bitboard threatened = 0;
 };
 struct SearchLimits { int softMs = 0, hardMs = 0, depth = MAX_PLY; uint64_t softNodes = 0; uint64_t hardNodes = 0; bool silent = false;};
 struct SearchResult { Move best{}; int score = 0; int depth = 0; uint64_t nodes = 0; Move ponder{};};

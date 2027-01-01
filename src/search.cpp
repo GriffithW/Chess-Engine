@@ -395,9 +395,10 @@ constexpr int INF  = 1'000'000;
         Move quietList[64];
         int quietsTried = 0;
         bool skipQuiets = false;
-        
+        ss->threatened = board.attackedBy(board.sideToMove() == WHITE ? BLACK : WHITE);
         Move captureList[32];
         int capturesTried = 0;
+        
         if(depth >= 4 && (pvNode || cutNode) && (ttMove == Move{} || tt.depth < depth - 4)) depth--;
         Move m;
 
@@ -518,6 +519,7 @@ constexpr int INF  = 1'000'000;
                 int bonus = std::min(P.histMult * depth - P.histOffset, P.histMax);
                 int malus = std::min(P.histMalusMult * depth - P.histMalusOffset, P.histMalusMax);
                 int cBonus = std::min(P.captHistMult * depth - P.captHistOffset, P.captHistMax);
+
                 if(quiet){
                     if(ply < MAX_PLY) storeKiller(ss, m);
                     hist.updateQuietStats(m, bonus, ss);
