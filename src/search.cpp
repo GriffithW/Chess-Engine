@@ -227,6 +227,8 @@ constexpr int INF  = 1'000'000;
         }
         MovePicker picker(board, ttMove, Move{}, Move{},  ply, info, hist, true);
         if(!inCheck) picker.skipQuiets();
+        
+        if(inCheck) ss->threatened = board.attackedBy(board.sideToMove() == WHITE ? BLACK : WHITE);
 
         int legal = 0;
         Move m;
@@ -398,7 +400,7 @@ constexpr int INF  = 1'000'000;
         ss->threatened = board.attackedBy(board.sideToMove() == WHITE ? BLACK : WHITE);
         Move captureList[32];
         int capturesTried = 0;
-        
+
         if(depth >= 4 && (pvNode || cutNode) && (ttMove == Move{} || tt.depth < depth - 4)) depth--;
         Move m;
 
