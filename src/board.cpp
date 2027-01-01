@@ -54,7 +54,40 @@ Bitboard Board::attackersTo(int sq, Bitboard occ) const {
            attacks::rook(occ, sq) & orthos;
 }
 
+Bitboard Board::attackedBy(int color) const {
+    Bitboard res = 0;
+    Bitboard occ = occupied();
+    
+    Bitboard diag = getPieceType(BISHOP, color) || getPieceType(QUEEN, color); 
+    while(diag){
+        int sq = getLSB(diag);
+        clearBit(diag, sq);
+        res |= attacks::bishop(occ, sq);
+    }
 
+    Bitboard ortho = getPieceType(ROOK, color) || getPieceType(QUEEN, color); 
+    while(ortho){
+        int sq = getLSB(ortho);
+        clearBit(ortho, sq);
+        res |= attacks::rook(occ, sq);
+    }
+
+    Bitboard pawns = getPieceType(PAWN, color);
+    while(pawns){
+        int sq = getLSB(pawns);
+        clearBit(pawns, sq);
+        res |= attacks::pawn(sq, color);
+    }
+    Bitboard knights = getPieceType(KNIGHT, color);
+    while(knights){
+        int sq = getLSB(knights);
+        clearBit(knights, sq);
+        res |= attacks::knight(sq);
+    }
+    Bitboard king = getPieceType(king, color);
+    res |= attacks::king(getLSB(king));
+    return res;
+}
 constexpr int SEE_VALUE[6] = { 100, 300, 300, 500, 900, 20000 };
 
 int Board::see(Move m) const {

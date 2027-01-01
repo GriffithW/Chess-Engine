@@ -86,13 +86,14 @@ namespace search {
             SEARCH_PARAMS(X)
         #undef X
         bool useFP = true;
-        bool useRazoring = false;
+        bool useRazoring = true;
         bool useExtensions = true;
         bool useHistoryPruning = true;
         bool useCaptureLMR = false;
-        bool useRfpTtPv = false;
+        bool useRfpTtPv = true;
         bool useExtTtPv = false;
     };
+
     inline SearchParams params;
     inline void initLMR(){
         for(int d = 1; d < 64; d++){

@@ -38,7 +38,7 @@ public:
     char charAt(int sq) const;
     
     Bitboard getColorsAttacks(int color) const;
-
+    Bitboard attackedBy(int color) const;
     Bitboard occupied() const { return bitboards[WHITE] | bitboards[BLACK]; }
 
     Bitboard occupiedColor(int color) const { return bitboards[color];}
