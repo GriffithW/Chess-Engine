@@ -77,7 +77,7 @@ namespace search {
         X(captSeeDiv, "CaptSeeDiv", 64,  16,  256) \
         X(corrWeightMax, "CorrWeightMax", 16,  8,  32) \
         X(corrPawnWeight, "CorrPawnWeight", 100, 10, 200) \
-        X(corrNonPawnWeight, "CorrNonPawnWeight", 0, 0, 200) \
+        X(corrNonPawnWeight, "CorrNonPawnWeight", 50, 0, 200) \
         X(corrContWeight, "CorrContWeight", 0, 0, 200) \
         X(aspGrowth, "AspGrowth", 200,  130,  300) 
 
