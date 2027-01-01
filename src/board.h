@@ -121,7 +121,7 @@ private:
         pieceOn[pos] = type;
         hash ^= zobrist::PIECE_KEYS[color - WHITE][type][pos];
         if(type == PAWN) pawnHash ^= zobrist::PIECE_KEYS[color - WHITE][type][pos];
-        else if(type != KING) nonPawnHash[color - WHITE] ^= zobrist::PIECE_KEYS[color - WHITE][type][pos];
+        else nonPawnHash[color - WHITE] ^= zobrist::PIECE_KEYS[color - WHITE][type][pos];
 
         if(updateNNUE) accStack[accTop].delta.addPiece(color, type, pos);
     
@@ -133,7 +133,7 @@ private:
         pieceOn[pos] = type;
         hash ^= zobrist::PIECE_KEYS[color - WHITE][type][pos];
         if(type == PAWN) pawnHash ^= zobrist::PIECE_KEYS[color - WHITE][type][pos];
-        else if(type != KING) nonPawnHash[color - WHITE] ^= zobrist::PIECE_KEYS[color - WHITE][type][pos];
+        else nonPawnHash[color - WHITE] ^= zobrist::PIECE_KEYS[color - WHITE][type][pos];
     }
 
 
@@ -154,7 +154,7 @@ private:
         clearBit(bitboards[color], pos);
         pieceOn[pos] = NO_PIECE;
         if(type == PAWN) pawnHash ^= zobrist::PIECE_KEYS[color - WHITE][type][pos];
-        else if(type != KING) nonPawnHash[color - WHITE] ^= zobrist::PIECE_KEYS[color - WHITE][type][pos];
+        else nonPawnHash[color - WHITE] ^= zobrist::PIECE_KEYS[color - WHITE][type][pos];
         if(updateNNUE) accStack[accTop].delta.subPiece(color, type, pos);
         
     }
